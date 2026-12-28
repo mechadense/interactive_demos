@@ -15,6 +15,7 @@
     ['Pump: twisted gear in a ring with one tooth more', ['110 rotor', 'C', 4], ['110 stator', 'C', 5, true]],
     ['Spline: gear that slides in a ring', ['110 thin6', 'C', 6], ['110 slot6', 'C', 6, true]],
     ['Large spline with 24 teeth', ['110 wide', 'C', 24], ['110 spline', 'C', 24, true]],
+    ['Drexler’s large bearing', ['110 shaft', 'C', 0], ['110 housing', 'C', 0, true]],
     ['Slide bearing with two teeth', ['110 journal', 'C', 0], ['110 sleeve', 'C', 0, true]],
     ['Round rack and straight gear', ['110 round', 'C', 0], ['110 gear', 'C', 24]],
     ['Diamond gear with two lattices and silicon gear', ['110 high2', 'C', 24], ['110 gear', 'Si', 24]],
@@ -47,6 +48,7 @@
     shift = [0, 0],
     look = 'full',
     paint = 'strain',
+    elements = false,
     queued = false,
     open = false;
 
@@ -93,7 +95,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
 <p>Inside a ring the teeth of the ring sit closer to the axis than its neutral fiber, those of the gear sit farther out. The ring therefore needs more slices per tooth, and the more so the smaller it is. With 24 teeth, 14 slices in the ring suit 12 in the gear. With 4 teeth in 5, a gear with 8 slices needs 16 in the ring, with 6 in 7 it needs 14. Such a pair has the tooth numbers of a progressive cavity pump. A pump also needs twisted teeth and enough height, so that closed chambers form and travel along the axis. The example has four teeth in five, slanted by 21° in the rotor and 35° in the housing. Both have the same distance between two teeth along the axis, and they need that to stay in contact all the way. The gaps then decide what can be pumped: hydrogen and helium are the smallest and slip through first. The chambers here are tiny. Larger ones need larger teeth, shaped more like those of real pumps.</p>
 <p>Teeth shaped like a V centre themselves in the groove between two others. This allows contact without backlash, even with a passivated surface and with two different crystals.</p>
 <p>Gears with slanted teeth on parallel axes need opposite slants: make part B a mirror image. A diamond crystal looks the same in a mirror, so such a part can be made. Without it the axes cross.</p></details>
-<details><summary>Limits of this picture</summary><p>Each part is relaxed alone. Then both move as rigid bodies, with rough van der Waals forces between them. The teeth do not give way to each other, and heat is left out of the contact. At the proposed speeds of a few mm/s, heat from friction should hardly matter. The small arrows: x points from A to B, z along the axis of A. The three analyses are explained on the Rings page.</p></details>`;
+<details><summary>Limits of this picture</summary><p>Each part is relaxed alone. Then both move as rigid bodies, with rough van der Waals forces between them. The teeth do not give way to each other, and heat is left out of the contact. At the proposed speeds of a few mm/s, heat from friction should hardly matter. The small arrows: x points from A to B, z along the axis of A. The three analyses are explained on the Rings page.</p><p>Drexler’s large bearing is the exception: its two rings are relaxed while they press on each other. Each ring feels the other one as evenly smeared around the axis. It was rebuilt here from the bonds in the <a href="https://github.com/mooreth/nanodynamics2/tree/main/Tutorials/Large_Bearing">original coordinates</a>. Those rings are up to 0.9 Å larger in radius, because they were relaxed with other forces between the atoms.</p></details>`;
   const gpu = View3D($('twoGL'));
 
   const scales = () => {
@@ -138,6 +140,11 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     $('held').checked = $('cutOpen').checked = true;
     $('twoGap').value = 0.5;
     $('twoLong').value = /Pump/.test(PAIRS[i][0]) ? 36 : /Slide bearing/.test(PAIRS[i][0]) ? 6 : 3.5;
+    if (/Drexler/.test(PAIRS[i][0])) {
+      paint = 'el';
+      $('twoLong').value = 2;
+    } else if (elements) paint = 'strain';
+    elements = /Drexler/.test(PAIRS[i][0]); // shown in element colours, like the usual pictures of it
     cam = null;
     zoom = 1;
     shift = [0, 0];
@@ -186,10 +193,11 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     out.style.color = dark ? '#fff' : '#10131a';
     out.textContent = `Worst bond of both parts at ${T} K: ${busy ? 'still computing …' : text + (/universe/.test(text) ? '' : ` (part ${s})`)}`;
   }
+  const stretches = p => `+${(Math.max(...p.shape.m.stretch) * 100).toFixed(1)} %`;
   function tell(s) {
     const p = built[s];
     el(s, '[data-o=text]').textContent = p
-      ? `Neutral fiber ⌀ ${(p.sys.R0 / 5).toFixed(1)} nm. One tooth every ${nm(p.pitch)}, measured there. ${p.circles ? 'The teeth are closed rings around the axis. ' : ''}Bond stretch ${(Math.min(...p.shape.m.stretch) * 100).toFixed(1).replace('-', '−')} to +${(Math.max(...p.shape.m.stretch) * 100).toFixed(1)} %.${p.life ? ` Worst bond: ${p.life}` : ''}${p.rel.done ? '' : ' The relaxation stopped early.'}`
+      ? `Neutral fiber ⌀ ${(p.sys.R0 / 5).toFixed(1)} nm. ${p.single ? `${p.N} repeats around the ring. ` : `One tooth every ${nm(p.pitch)}, measured there. `}${p.circles && !p.single ? 'The teeth are closed rings around the axis. ' : ''}Bond stretch ${(Math.min(...p.shape.m.stretch) * 100).toFixed(1).replace('-', '−')} to +${(Math.max(...p.shape.m.stretch) * 100).toFixed(1)} %.${p.life ? ` Worst bond: ${p.life}` : ''}${p.rel.done ? '' : ' The relaxation stopped early.'}`
       : 'No ring comes out of this drawing. It needs at least two teeth.';
     worst();
   }
@@ -252,10 +260,31 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
         );
         return void ($('pairSays').textContent = '');
       }
+      const pressed = bearing && A.single && B.single;
+      if (pressed) {
+        const before = [stretches(A), stretches(B)];
+        if (B.pressedOn !== A || A.pressedOn !== B) {
+          if (!R.press(A, B)) {
+            fit = null;
+            dress();
+            warn('These rings do not fit into each other. Try another ring size on the Rings page.');
+            return void ($('pairSays').textContent = '');
+          }
+          A.pressedOn = B;
+          B.pressedOn = A;
+          A.before = before[0];
+          B.before = before[1];
+          for (const s of ['A', 'B']) {
+            tell(s);
+            lives(s);
+          }
+        }
+      }
       const spline = inside && A.z === B.z && !bearing,
         now = {
           spline,
           bearing,
+          pressed,
           slides: slides && !bearing,
           way: 1,
           inside,
@@ -282,7 +311,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
           `The teeth slant differently by ${Math.min(off, 180 - off).toFixed(0)}°, but the axes are parallel. Take the same drawing for both, one as a mirror image.`
         );
       const job = bearing
-        ? Mesh.findBearing(A.rig, B.rig, A.pitch)
+        ? Mesh.findBearing(A.rig, B.rig, pressed ? 0.4 : A.pitch)
         : spline
           ? Mesh.findSpline(A.rig, B.rig, B.z, A.rise)
           : inside
@@ -337,11 +366,13 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       into = now.inside ? tip + D - tip2 : tip + tip2 - D;
     const pump = now.inside && B.z - A.z === 1,
       free = pump ? Mesh.leak(A.rig, B.rig, now.best, D, A.z, B.z, B.twist) : 0;
-    $('pairSays').textContent = now.bearing
-      ? `Both parts share one axis. The teeth are closed rings around it and reach ${nm(into)} into each other. So the inner part turns freely, but it cannot slide along the axis. The atom rows have ${A.N} and ${B.N} repeats around the ring, so they never line up all at once and turning stays smooth. The rings do not slide into each other from the side: the outer one would have to be closed around the inner one.`
-      : now.spline
-        ? `Both parts share one axis and turn together. The teeth reach ${nm(into)} into each other. The gear can slide along the axis.`
-        : `Axes ${nm(D)} apart${deg > 0.5 ? `, crossed at ${deg.toFixed(0)}°` : ', parallel'}. ${into > 0.5 ? `The teeth reach ${nm(into)} into each other.` : 'The teeth do not reach into each other.'} ${now.slides ? `One turn of the gear moves the rack by ${nm(B.z * A.pitch)}. The rack can also turn about its own axis at any time.` : `One turn of part A turns part B by ${+(A.z / B.z).toFixed(3)} of a turn${now.inside || deg > 0.5 ? (now.inside ? ', the same way round' : '') : ', the other way round'}.${now.inside && B.z - A.z === 1 ? ' If part A only circles inside the ring, one full circle turns it back by one tooth.' : ''}`}${pump ? ` Widest gap at any tooth of the ring during a turn: ${free > 8 ? 'over 8' : Math.max(0, free).toFixed(1)} Å. For comparison, helium is about 2.6 Å wide and hydrogen molecules 2.9 Å.` : ''}${pump ? (B.axial ? ` A chamber runs once around the ring. Closed chambers need ${Math.round((B.axial * B.z) / 10) + ' nm'} of height or more.` : ' The teeth are straight, so the chambers stay open at both ends.') : ''}`;
+    $('pairSays').textContent = now.pressed
+      ? `The inner ring is a little too large for the outer one, so they press on each other. Both were relaxed together for this picture. The inner ring gets squeezed: its most stretched bond goes from ${A.before} to ${stretches(A)}. The outer one gets widened: from ${B.before} to ${stretches(B)}. The rows of sulfur on the inner ring sit in the grooves of the outer one. With ${A.N} and ${B.N} repeats, the atoms never line up all at once.`
+      : now.bearing
+        ? `Both parts share one axis. The teeth are closed rings around it and reach ${nm(into)} into each other. So the inner part turns freely, but it cannot slide along the axis. The atom rows have ${A.N} and ${B.N} repeats around the ring, so they never line up all at once and turning stays smooth. The rings do not slide into each other from the side: the outer one would have to be closed around the inner one.`
+        : now.spline
+          ? `Both parts share one axis and turn together. The teeth reach ${nm(into)} into each other. The gear can slide along the axis.`
+          : `Axes ${nm(D)} apart${deg > 0.5 ? `, crossed at ${deg.toFixed(0)}°` : ', parallel'}. ${into > 0.5 ? `The teeth reach ${nm(into)} into each other.` : 'The teeth do not reach into each other.'} ${now.slides ? `One turn of the gear moves the rack by ${nm(B.z * A.pitch)}. The rack can also turn about its own axis at any time.` : `One turn of part A turns part B by ${+(A.z / B.z).toFixed(3)} of a turn${now.inside || deg > 0.5 ? (now.inside ? ', the same way round' : '') : ', the other way round'}.${now.inside && B.z - A.z === 1 ? ' If part A only circles inside the ring, one full circle turns it back by one tooth.' : ''}`}${pump ? ` Widest gap at any tooth of the ring during a turn: ${free > 8 ? 'over 8' : Math.max(0, free).toFixed(1)} Å. For comparison, helium is about 2.6 Å wide and hydrogen molecules 2.9 Å.` : ''}${pump ? (B.axial ? ` A chamber runs once around the ring. Closed chambers need ${Math.round((B.axial * B.z) / 10) + ' nm'} of height or more.` : ' The teeth are straight, so the chambers stay open at both ends.') : ''}`;
     $('pairFeel').textContent = 'Working out the play …';
     draw();
     const job = now.bearing
@@ -442,6 +473,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     Uint8Array.from({ length: count }, (_, i) => Math.cos(Math.atan2(pos[3 * i + 1], pos[3 * i]) + 1.35) > 0.5);
   function dress() {
     if (!open) return;
+    $('flatRow').hidden = $('twoLong').parentElement.hidden = !!fit?.pressed;
     $('openBox').hidden = !fit?.bearing;
     for (const [i, s] of ['A', 'B'].entries()) {
       const p = built[s];

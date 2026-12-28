@@ -148,6 +148,18 @@ const pillar = (f, w, z, line, shape) => ({
 });
 const TRAP = tooth(4, 0, 3.6, 8, 0.5, 0.33, 0.1); // rods along ⟨1 1 1⟩: flanks slanted enough to touch an equal tooth on both sides
 const EXAMPLE_ROD = 'Thin rod';
+/* Drexler's large bearing. Each entry is one atom layer from the inside to the outside: the element (Q: sulfur) and where the columns sit, in half
+   steps along the ring axis, mirrored to the other side. The outer ring is turned inward, so its list starts at the outside. */
+const layers = (...rows) =>
+  Object.assign(
+    (x, y) => {
+      const row = rows[Math.round(y / 0.89175) + 1];
+      return !!row && row.slice(1).includes(Math.abs(Math.round(x / 1.2611))) && row[0];
+    },
+    { drawn: true }
+  );
+const SHAFT = layers(['O', 1, 3, 5], ['C', 0, 2, 4, 6], ['C', 0, 2, 4, 6], ['C', 1, 3, 5], ['N', 1, 3, 5], ['C', 0, 4], ['Q', 0, 4]);
+const HOUSING = layers(['O', 1, 3], ['C', 0, 2, 4], ['C', 0, 2, 4], ['C', 1, 3], ['N', 1, 3], ['C', 2], ['O', 2]);
 const EXAMPLES = {
   110: {
     thin: ['Rod, 8 atoms per repeat', 'thin', 'rod', 100],
@@ -190,6 +202,8 @@ const EXAMPLES = {
     wide: ['Straight gear, high teeth', wedge(12, 13, 5, 7), 'sheet', 0, 24, 'swap', 12, true],
     inner: ['Ring with teeth pointing inward', wedge(10, 9, 5, 4), 'sheet', 0, 30, 'swap', 10, true, '', null, undefined, true],
     pump: ['Ring with high teeth pointing inward', wedge(14, 15, 5, 7), 'sheet', 0, 25, 'swap', 14, true, '', null, undefined, true],
+    shaft: ['Drexler’s large bearing, inner part', SHAFT, 'rod', 34, 0, 'h'],
+    housing: ['Drexler’s large bearing, outer part', HOUSING, 'rod', 46, 0, 'h', , , '', null, undefined, true],
     journal: ['Slide bearing, inner part', wedge(12, 8, 4, 8, 12), 'sheet', 240, 0, 'swap', 12, true],
     sleeve: ['Slide bearing, outer part', wedge(12, 8, 4, 8), 'sheet', 261, 0, 'swap', 12, true, '', null, undefined, true],
     spline: ['Large ring with 24 teeth inward', wedge(14, 14, 5, 7), 'sheet', 0, 24, 'swap', 14, true, '', null, undefined, true],
@@ -261,6 +275,7 @@ function load(name) {
       : FIELD.filter(p => (fill.local ? fill(dot(p, along) * U0, dot(p, out) * U0, s) : fill(...flat(p).map(v => v / size()))));
   sites = new Map((wrap === 'rod' ? M.clean(list) : list).map(p => [p.join(), { p, el: 'C' }]));
   part = null;
+  if (fill.drawn) for (const v of sites.values()) v.el = fill(...flat(v.p).map(v => v / size()));
   if (dressed === true)
     for (const v of sites.values()) {
       const n = links(v.p);
