@@ -2,8 +2,74 @@
 // What the pairs section needs from the generator, and the start of the page.
 /* What the pairs section needs from this page. A part is made from an example or from a drawing, with its own crystal, tooth number and, if wanted, with teeth pointing
    inward. For that the generator is switched over for a moment, without drawing anything, and put back afterwards. */
-const partOf = dir => Object.entries(EXAMPLES[dir]).filter(([, e]) => e[2] !== 'rod' && !e[8] && (e[4] > 1 || !e[4]));
+const partOf = dir => Object.entries(EXAMPLES[dir]).filter(([, e]) => (e[2] !== 'rod' || e[1].drawn) && !e[8] && (e[4] > 1 || !e[4]));
 const pointsIn = (d, key, design) => (design ? !!design.inward : !!EXAMPLES[d][key]?.[11]);
+// Atoms of a relaxed part, and the piece of it that is compared with the partner. Only a piece of a long part is needed for that.
+function shapeOf(S, X, half, z) {
+  const shape = assemble(X, false, half, S),
+    near = z ? 18 : Math.max(half, S.vec ? 0 : Infinity);
+  let rig = rigid(shape, S.F);
+  shape.pos = Float32Array.from(rig.pos);
+  if (half > near) {
+    const l = [];
+    for (let i = 0; i < rig.size.length; i++) if (Math.abs(rig.pos[3 * i + 2]) < near) l.push(i);
+    rig = {
+      pos: Float64Array.from(l.flatMap(i => [rig.pos[3 * i], rig.pos[3 * i + 1], rig.pos[3 * i + 2]])),
+      size: Float32Array.from(l, i => rig.size[i]),
+      deep: Float32Array.from(l, i => rig.deep[i])
+    };
+  }
+  shape.m = M.measure(S, X, false);
+  return { shape, rig };
+}
+/* Two single rings, B around A, relaxed while they press on each other. Both take turns until nothing moves any more. Returns whether they fit. */
+function pressTogether(A, B) {
+  const was = mat,
+    kcal = 0.0433641;
+  const both = [A, B].map(p => {
+    p.alone ||= p.rel;
+    M.material((mat = p.mat));
+    const reach = p.sys.atoms.map(a => (a.el === 'H' ? [1.4, 0.04 * kcal] : [VDWS[mat][a.el], 0.1 * kcal]));
+    return { p, X: p.alone.X.slice(), reach };
+  });
+  const circles = ({ p, X, reach }) => reach.map(([size, deep], i) => [Math.hypot(X[3 * i], X[3 * i + 1]), X[3 * i + 2], p.N, size, deep]);
+  try {
+    // The outer ring starts widened, so that no row of atoms begins on the wrong side of another.
+    const a = circles(both[0]),
+      b = circles(both[1]);
+    let wide = 0;
+    while (wide < 4 && a.some(([r, z, , s]) => b.some(([r2, z2, , s2]) => r2 + wide < r + 4 && Math.hypot(r2 + wide - r, z2 - z) < 0.7 * (s + s2)))) wide += 0.05; // prettier-ignore
+    if (wide >= 4) return false;
+    both[1].X = both[1].X.map((v, i) => {
+      const o = i - (i % 3),
+        r = Math.hypot(both[1].X[o], both[1].X[o + 1]);
+      return i % 3 === 2 || o >= 3 * both[1].reach.length ? v : v * (1 + wide / r);
+    });
+    for (let k = 0, moved = 1; k < 12 && moved > 0.003; k++) {
+      moved = 0;
+      for (const [me, other] of [
+        [both[1], both[0]],
+        [both[0], both[1]]
+      ]) {
+        const S = me.p.sys,
+          free = S.mapped;
+        M.material((mat = me.p.mat));
+        Object.assign(S, { rival: circles(other), sizes: me.reach, mapped: me.X });
+        me.p.rel = M.relax(S, 2000, 1200);
+        S.mapped = free;
+        me.p.rel.X.forEach((v, i) => (moved = Math.max(moved, Math.abs(v - me.X[i]))));
+        me.X = me.p.rel.X;
+      }
+    }
+    for (const { p, X } of both) {
+      M.material((mat = p.mat));
+      Object.assign(p, shapeOf(p.sys, X, 0, 0), { hold: p.sys.bonds.map(() => 0), life: '', at: null, reach: 0 });
+    }
+    return true;
+  } finally {
+    M.material((mat = was));
+  }
+}
 function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even = null }) {
   stow();
   const was = { mat, dir, shape, aim, flatRacks, oblique, refit, desk: { ...desk }, last: { ...last } },
@@ -19,7 +85,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
     } else load(key);
     if (inner && isSteps()) inner = false;
     if (inner !== pointsIn(d, key, design)) turnInward();
-    const first = +$('starts').value,
+    const first = isSheet() ? +$('starts').value : 0,
       z = first ? teeth || Math.abs(first) : 0,
       N = Math.round((wanted[$('wrap').value] || 0) * (first ? z / Math.abs(first) : 1));
     if (isSteps()) {
@@ -27,7 +93,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
       $('starts').value = z;
     }
     const { list, vec, cleaned } = sort();
-    if (!cleaned.length || !isSheet() || cleaned.length > MOST) return null; // two lattices only fit with the teeth outward
+    if (!cleaned.length || (!isSheet() && !EXAMPLES[d][key]?.[1].drawn) || cleaned.length > MOST) return null; // two lattices only fit with the teeth outward
     const S = M.makeSystem({
       rod: list,
       vec,
@@ -40,28 +106,16 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
     });
     if (!S) return null;
     S.mat = crystal;
-    let R = M.relax(S, isSteps() ? 5000 : 3000, 2500),
-      shape = assemble(R.X, false, half, S),
-      rig = rigid(shape, S.F),
-      near = z ? 18 : half;
-    shape.pos = Float32Array.from(rig.pos); // only a piece of a long part is compared with the partner
-    if (half > near) {
-      const l = [];
-      for (let i = 0; i < rig.size.length; i++) if (Math.abs(rig.pos[3 * i + 2]) < near) l.push(i);
-      rig = {
-        pos: Float64Array.from(l.flatMap(i => [rig.pos[3 * i], rig.pos[3 * i + 1], rig.pos[3 * i + 2]])),
-        size: Float32Array.from(l, i => rig.size[i]),
-        deep: Float32Array.from(l, i => rig.deep[i])
-      };
-    }
-    shape.m = M.measure(S, R.X, false);
-    const [t, w] = S.cell;
+    const R = M.relax(S, isSteps() ? 5000 : 3000, 2500),
+      { shape, rig } = shapeOf(S, R.X, half, z);
+    const [t, w] = S.cell; // w is zero for a single ring
     made = {
       circles: !z,
       mat: crystal,
       dir: d,
       sys: S,
       rel: R,
+      single: !vec,
       shape,
       rig,
       inner,
@@ -70,7 +124,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
       N,
       tooth: t,
       pitch: Math.abs(t[0] * w[1] - t[1] * w[0]) / Math.hypot(...t),
-      axial: Math.abs(t[0]) > 1e-6 ? Math.abs(w[0] * t[1] - w[1] * t[0]) / Math.abs(t[0]) : 0,
+      axial: vec && Math.abs(t[0]) > 1e-6 ? Math.abs(w[0] * t[1] - w[1] * t[0]) / Math.abs(t[0]) : 0,
       twist: t[0] / t[1] / S.R0,
       rise: Math.hypot(...M.AXIS) * M.U,
       drawing: {
@@ -174,6 +228,7 @@ window.Rings = {
       }))
     ),
   make: makePart,
+  press: pressTogether,
   dress: dressPart,
   open: openPart,
   hold: holdPart,

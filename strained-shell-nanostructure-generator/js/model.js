@@ -920,6 +920,7 @@ const Model = (() => {
       push(t.b[0], t.b[1], hx, hy, hz);
       push(t.c, HERE, -gx - hx, -gy - hy, -gz - hz);
     }
+    if (sys.rival) E += pressed(sys, X, G);
     for (const [i, j, id] of sys.hh) {
       put(j, id, 0);
       const x = T[0] - X[3 * i],
@@ -939,6 +940,44 @@ const Model = (() => {
   }
 
   // L-BFGS with a backtracking line search and a step length cap.
+  /* Van der Waals energy (12-6 form) with a second ring on the same axis. Its repeat number differs, so the rows of both rings never line up. That is why
+     each of its atoms counts as evenly smeared around its circle. rival: [radius, height, number of atoms, size, depth in eV] per circle, sizes: the same size and depth
+     for every atom of sys. */
+  function pressed(sys, X, G) {
+    const STEP = 0.6,
+      CUT = 7;
+    let E = 0;
+    sys.sizes.forEach((own, i) => {
+      if (!own) return;
+      const [size, deep] = own;
+      const o = 3 * i,
+        rho = Math.hypot(X[o], X[o + 1]);
+      let radial = 0;
+      for (const [r, z, count, size2, deep2] of sys.rival) {
+        const h = X[o + 2] - z,
+          flat2 = (rho - r) ** 2 + h * h;
+        if (flat2 > CUT * CUT) continue;
+        const s2 = (size + size2) ** 2,
+          turn = STEP / r,
+          edge = (s2 / (CUT * CUT)) ** 3,
+          e = (Math.sqrt(deep * deep2) * count * turn) / (2 * Math.PI);
+        for (let k = 0; k * turn < Math.PI; k++) {
+          const c = Math.cos(k * turn),
+            d2 = Math.max(1, rho * rho + r * r - 2 * rho * r * c + h * h);
+          if (d2 > CUT * CUT) break;
+          const q = (s2 / d2) ** 3,
+            w = k ? 2 * e : e,
+            f = (-12 * w * (q * q - q)) / d2; // derivative by distance, divided by the distance
+          E += w * (q * q - 2 * q - edge * edge + 2 * edge); // zero at the cutoff
+          radial += f * (rho - r * c);
+          G[o + 2] += f * h;
+        }
+      }
+      G[o] += (radial * X[o]) / rho;
+      G[o + 1] += (radial * X[o + 1]) / rho;
+    });
+    return E;
+  }
   function relax(sys, maxIter = 3000, maxMs = 3000) {
     const start = Date.now();
     let X = sys.mapped.slice(),
@@ -1288,6 +1327,8 @@ const Model = (() => {
         free: list.map(o => !!o.nb),
         kind: list.map(o => sys.atoms[o.i].el),
         main: seen.get(A < B ? A + ',' + B : B + ',' + A),
+        rival: sys.rival, // the ring that presses on this one
+        sizes: sys.rival && list.map(o => (o.nb ? sys.sizes[o.i] : null)),
         start: Float64Array.from(list.flatMap(o => o.p)),
         hold: new Float64Array(n),
         S: new Float64Array(bonds.length),
@@ -1378,6 +1419,7 @@ const Model = (() => {
       G[3 * o + 1] -= g1 + h1;
       G[3 * o + 2] -= g2 + h2;
     }
+    if (c.rival) E += pressed(c, X, G);
     for (const [i, j] of c.hh) {
       const x = X[3 * j] - X[3 * i],
         y = X[3 * j + 1] - X[3 * i + 1],
