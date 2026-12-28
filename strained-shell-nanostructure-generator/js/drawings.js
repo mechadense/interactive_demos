@@ -1,0 +1,621 @@
+'use strict';
+// Examples, and the drawings kept for every rod direction, ring type and outward direction.
+/* Cross-section sketcher. The view looks against the rod direction. Each dot is a whole column of atoms.
+   Along ⟨1 1 0⟩ and ⟨1 0 0⟩ it holds one atom per repeat, along ⟨1 1 1⟩ a bonded pair. */
+const MOST = 400,
+  fields = {},
+  flat = p => [dot(p, RIGHT) * M.U, dot(p, UP) * M.U];
+// sites: column → {p, el}. start: left edge of the stripe in lattice steps.
+// Every rod direction, ring type and class of outward directions has its own drawing with its settings: desk['110 sheet 100']. seat: the one in use, last: the latest per rod direction (and ring type).
+let dir,
+  RIGHT,
+  UP,
+  FIELD,
+  LINKS,
+  desk = {},
+  seat = null,
+  last = {},
+  shape = 'thin';
+const family = v => {
+    const f = v
+      .map(Math.abs)
+      .sort((a, b) => b - a)
+      .join('');
+    return f === '211' ? '112' : f;
+  },
+  miller = f => `⟨${f.split('').join(' ')}⟩`,
+  keyNow = () => `${dir} ${$('wrap').value} ${family(M.OUT[outward])}`;
+const FAMILY = { 100: '#1a66b8', 110: '#b8500f', 111: '#178255', 112: '#8b45b5' }; // arrow colours
+let sites = new Map(),
+  kept = new Set(),
+  floating = new Set(),
+  outward = 0,
+  start = -2,
+  oblique = false,
+  refit = false,
+  past = [],
+  future = [],
+  view = 9,
+  pan = [0, 0],
+  mouse = null,
+  rubbing = false;
+/* Examples per rod direction: which columns are filled, then ring type, repeats along the rod, starts, surface, stripe width.
+   None of them contains a floppy chain. */
+// Teeth that touch on both flanks before the tip reaches the ground: the tip is wider than the ground between two teeth.
+// The flanks are {1 1 1} faces, where every atom has one open bond. That is just right for N. O goes on the tip, the ground and the inside.
+// pitch, tip: in lattice steps. height, base: in atom layers.
+const wedge =
+  (pitch, height, base, tip, mid = 0) =>
+  (x, y) => {
+    const z = Math.round(y / 0.89175),
+      h = Math.round(x / 1.2611) - mid,
+      t = ((((h + pitch) % (2 * pitch)) + 2 * pitch) % (2 * pitch)) - pitch;
+    return z <= 0 ? z > -base : z <= height && Math.abs(t) <= (tip + height - z) / 2 + 0.01;
+  };
+// Gear ring, pillar and inner ring. The pillar is thinnest at the transition line, height in atom layers.
+const TWO = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2;
+  return wedge(12, 9, 4, 8)(x, y) || (z >= -25 && z <= -20) || (z < 0 && z > -20 && h <= 1 + Math.abs(z + 12.5) / 4 + 0.01);
+};
+const TWIST = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2;
+  return wedge(12, 9, 4, 8)(x, y) || (z >= -22 && z <= -17) || (z < 0 && z > -17 && h <= 1 + Math.abs(z + 11.5) / 4 + 0.01);
+}; // for 45° teeth, one slice lost
+// Nested rings of `thick` layers with a pillar between each two, one slice per tooth less from ring to ring. teeth sets how far the rings lie apart, in atom layers.
+const nested = (teeth, count, floor, thick, tooth = wedge(12, 9, floor, 8)) => {
+  const far = teeth * 0.45012,
+    line = Math.floor(-far / 2) + 0.5,
+    lines = Array.from({ length: count - 1 }, (_, i) => Math.floor(line - i * far) + 0.5);
+  const pile = (h, z, l) => Math.abs(h) / 2 <= 1 + Math.abs(z - l) / 4 + 0.01;
+  return {
+    line,
+    fill: (x, y) => {
+      const z = Math.round(y / 0.89175),
+        h = Math.round(x / 1.2611);
+      let k = 0;
+      while (k < count - 1 && z < lines[k]) k++;
+      if (!k) return tooth(x, y) || (z <= 0 && pile(h, z, line));
+      const mid = -k * far;
+      return (
+        Math.abs(z - (thick % 2 ? Math.round(mid) : 2 * Math.round((mid - 0.5) / 2) + 0.5)) <= (thick - 1) / 2 ||
+        (z > mid ? pile(h, z, lines[k - 1]) : k < count - 1 && pile(h, z, lines[k]))
+      );
+    }
+  };
+};
+const stack = (teeth, count, floor, thick, tooth) => {
+  const { line, fill } = nested(teeth, count, floor, thick, tooth);
+  return [
+    `Gear with ${count} nested lattices, ⌀ ${((teeth * 12 * 2.5222) / 10 / Math.PI).toFixed(0)} nm`,
+    fill,
+    'steps',
+    0,
+    teeth,
+    'swap',
+    12,
+    'apart',
+    '',
+    { line, lost: 1, stack: count },
+    '100'
+  ];
+};
+const FLANK = wedge(8, 9, 5, 4),
+  FINE = FLANK,
+  RIBS = (x, y) => FLANK(x, y) && Math.abs(Math.round(x / 1.2611)) <= 24;
+const disc = (cx, cy, r) => (x, y) => Math.hypot(x - cx, y - cy) < r,
+  wall =
+    (lo, hi, half, top, mid = 0) =>
+    (x, y) =>
+      (y > lo && y < hi) || (Math.abs(x - mid) < half && y > 0 && y < top);
+const CUBE = wall(-0.85, 1.4, 1.6, 5.6);
+/* Shapes for the other outward directions, found by trying many and keeping the ones that last. x: along the stripe, y: outward, both in Å for diamond, s: width of a slice.
+   top: ground between the teeth, thick: wall, high: teeth, off: sideways shift in slices, wide and tip: half width of a tooth as a share of the pitch.
+   duo adds a second ring further in (inner: its thickness, D: distance of the neutral fibers), with a pillar of half width pw at the transition line that widens by sl. */
+const local = f => Object.assign(f, { local: true }),
+  wrapTo = (x, W) => ((((x + W / 2) % W) + W) % W) - W / 2;
+const tooth = (w, top, thick, high, off, wide, tip) =>
+  local((x, y, s) =>
+    y < top ? y > top - thick : y < top + high && Math.abs(wrapTo(x - off * s, w * s)) <= w * s * (wide + ((tip - wide) * (y - top)) / high)
+  );
+const duo = (w, z, top, thick, inner, high, off, pw, sl, line, unit) =>
+  local((x, y, s) => {
+    const W = w * s,
+      mid = ((w % 2) * s) / 2,
+      ph = (off - 0.5) * s,
+      yi = top - thick / 2 + high * 0.2 - (z * s) / 2 / Math.PI,
+      yl = line * unit;
+    x -= mid;
+    if (y > yl) {
+      if (y < top && y > top - thick) return true;
+      if (y >= top && y < top + high) return Math.abs(wrapTo(x, W) - ph) <= W * (0.3 - (0.14 * (y - top)) / high);
+    } else if (Math.abs(y - yi) < inner / 2) return true;
+    return y < top && y > yi && Math.abs(x - ph) <= pw + Math.abs(y - yl) * sl;
+  });
+const U0 = 0.89175,
+  RT2 = Math.SQRT2,
+  RT3 = Math.sqrt(3),
+  RT6 = Math.sqrt(6);
+// A gear, a thread of the same shape and a rod for one class of outward directions.
+const facing = (f, w, z, repeats, shape, rod, rodRepeats) => ({
+  ['thin' + f]: [EXAMPLE_ROD, rod, 'rod', rodRepeats, 0, 'swap', 0, false, '', null, f],
+  ['thread' + f]: ['Screw thread', shape, 'sheet', repeats, 1, 'swap', w, false, '', null, f],
+  ['gear' + f]: ['Straight gear', shape, 'sheet', 0, z, 'swap', w, false, '', null, f]
+});
+const pillar = (f, w, z, line, shape) => ({
+  ['step' + f]: ['Straight gear on a second ring, two lattices', shape, 'steps', 0, z, 'swap', w, 'apart', '', { line, lost: 1 }, f]
+});
+const TRAP = tooth(4, 0, 3.6, 8, 0.5, 0.33, 0.1); // rods along ⟨1 1 1⟩: flanks slanted enough to touch an equal tooth on both sides
+const EXAMPLE_ROD = 'Thin rod';
+const EXAMPLES = {
+  110: {
+    thin: ['Rod, 8 atoms per repeat', 'thin', 'rod', 100],
+    thick: ['Rod, 14 atoms per repeat', 'thick', 'rod', 150],
+    ridge: ['With ridge', (x, y) => (Math.abs(x) < 5.2 && Math.abs(y) < 1.4) || (Math.abs(x) < 1.4 && y > 0 && y < 5), 'rod', 100],
+    thread: ['Screw thread, meshing teeth', wedge(6, 6, 4, 3), 'sheet', 280, 1, 'swap', 6, true],
+    fine: ['Large thread, meshing teeth', FINE, 'sheet', 360, 1, 'swap', 8, true],
+    slanted: ['Slanted gear, meshing teeth', FLANK, 'sheet', 36, 20, 'swap', 8, true],
+    pair90: ['Helical gears crossed at 90°', FLANK, 'sheet', 128, 16, 'swap', 8, true, 'crossed'],
+    pair25: ['Helical gears crossed at 25°', FLANK, 'sheet', 36, 20, 'swap', 8, true, 'crossed'],
+    pair0: ['Helical gears, parallel axes', FLANK, 'sheet', 36, 20, 'swap', 8, true, 'parallel'],
+    nut: ['Screw and nut', wedge(6, 6, 4, 3), 'sheet', 280, 1, 'swap', 6, true, 'nut'],
+    racks: ['Flat 45° racks, crossed', wedge(12, 11, 5, 6), 'sheet', 192, 16, 'swap', 12, true, 'racks'],
+    worm: ['Worm drive, tilted wheel', wedge(6, 6, 4, 3), 'sheet', 280, 1, 'swap', 6, true, 'worm'],
+    step: ['Straight gear on a second ring, two lattices', TWO, 'steps', 0, 24, 'swap', 12, 'apart', '', { line: -12.5, lost: 2 }],
+    twist: [
+      'Gear with 45° teeth on a second ring, two lattices',
+      TWIST,
+      'steps',
+      288,
+      24,
+      'swap',
+      12,
+      'apart',
+      '',
+      { line: -11.5, lost: 1 },
+      '100'
+    ],
+    stack3: stack(24, 3, 5, 5),
+    twist3: (() => {
+      const e = stack(24, 3, 5, 5);
+      return ['Gear with 45° teeth, three nested lattices', e[1], e[2], 288, ...e.slice(4)];
+    })(),
+    high2: ['Straight gear, high teeth, two lattices', ...stack(24, 2, 5, 5, wedge(12, 13, 5, 7)).slice(1)],
+    stack4: stack(20, 4, 5, 4),
+    stack6: stack(20, 6, 5, 4),
+    round: ['Round rack: teeth are closed rings', FLANK, 'sheet', 288, 0, 'swap', 8, true],
+    ribs: ['One ring with three teeth', RIBS, 'rod', 288, 0, 'swap', 0, true],
+    diagonal: ['Gear with 45° teeth, meshing', FLANK, 'sheet', 128, 16, 'swap', 8, true],
+    wide: ['Straight gear, high teeth', wedge(12, 13, 5, 7), 'sheet', 0, 24, 'swap', 12, true],
+    inner: ['Ring with teeth pointing inward', wedge(10, 9, 5, 4), 'sheet', 0, 30, 'swap', 10, true, '', null, undefined, true],
+    pump: ['Ring with high teeth pointing inward', wedge(14, 15, 5, 7), 'sheet', 0, 25, 'swap', 14, true, '', null, undefined, true],
+    journal: ['Slide bearing, inner part', wedge(12, 8, 4, 8, 12), 'sheet', 240, 0, 'swap', 12, true],
+    sleeve: ['Slide bearing, outer part', wedge(12, 8, 4, 8), 'sheet', 261, 0, 'swap', 12, true, '', null, undefined, true],
+    spline: ['Large ring with 24 teeth inward', wedge(14, 14, 5, 7), 'sheet', 0, 24, 'swap', 14, true, '', null, undefined, true],
+    thin6: ['Thin gear with six teeth', wedge(12, 13, 4, 7), 'sheet', 0, 6, 'swap', 12, true],
+    slot6: ['Thin ring with six teeth inward', wedge(22, 15, 4, 7), 'sheet', 0, 6, 'swap', 22, true, '', null, undefined, true],
+    rotor6: ['Straight rotor, six teeth', wedge(8, 8, 4, 6), 'sheet', 0, 6, 'swap', 8, true],
+    stator7: ['Straight housing, seven teeth inward', wedge(14, 9, 4, 4), 'sheet', 0, 7, 'swap', 14, true, '', null, undefined, true],
+    rotor: ['Twisted rotor, four teeth', wedge(8, 8, 4, 4), 'sheet', 12, 4, 'swap', 8, true],
+    stator: ['Twisted housing, five teeth inward', wedge(13, 10, 4, 6), 'sheet', 45, 5, 'swap', 13, true, '', null, undefined, true],
+    gear: ['Straight gear, meshing teeth', FLANK, 'sheet', 0, 24, 'swap', 8, true],
+    ...facing('110', 6, 26, 224, tooth(6, 0.6305, 3.4, 6.5, 0.75, 0.3, 0.12), 'thin', 100),
+    ...pillar('110', 7, 24, -9, duo(7, 24, 2, 4.6, 3.4, 7, 0.5, 3.6, 0.35, -9, U0 / RT2)),
+    ...facing('111', 3, 43, 224, tooth(3, 1.287, 4.6, 6.5, 0, 0.27, 0.2), 'thin', 100),
+    ...pillar('111', 5, 24, -17.5, duo(5, 24, 0, 3.4, 5, 3.2, 0.5, 1.3, 0.35, -17.5, U0 / RT3)),
+    ...facing('112', 2, 46, 224, tooth(2, 1.82, 3.4, 6.5, 0.25, 0.24, 0.24), 'thin', 100),
+    ...pillar('112', 4, 18, -27, duo(4, 18, 0, 3.4, 3.4, 5, 0.25, 1.3, 0.35, -27, U0 / RT6))
+  },
+  100: {
+    thin: ['Rod, 9 atoms per repeat', disc(0, 0, 2), 'rod', 17],
+    thick: ['Rod, 15 atoms per repeat', disc(0, 1.08, 2.8), 'rod', 17],
+    thread: ['Screw thread', CUBE, 'sheet', 42, 1, 'fill', 3],
+    slanted: ['Slanted gear', CUBE, 'sheet', 10, 9, 'fill', 3],
+    gear: ['Straight gear', CUBE, 'sheet', 0, 10, 'fill', 3],
+    ...pillar('100', 6, 24, -7.5, duo(6, 24, 1, 3.4, 3.4, 5, 0, 3.6, 0.35, -7.5, U0)),
+    ...facing('110', 6, 37, 158, tooth(6, 0.6305, 3.4, 6.5, 0.5, 0.3, 0.12), disc(0, 0, 2), 17),
+    ...pillar('110', 12, 30, -11, duo(12, 30, 0, 3.4, 3.4, 5, 0.25, 2.4, 0.35, -11, U0 / RT2))
+  },
+  111: {
+    thin: ['Rod, 14 atoms per repeat', disc(0, 0, 1.6), 'rod', 10],
+    thick: ['Rod, 20 atoms per repeat', disc(0.36, 0.72, 2.4), 'rod', 16],
+    thread: ['Screw thread, trapezoid teeth', TRAP, 'sheet', 110, 1, 'swap', 4, false, '', null, '110'],
+    slanted: ['Slanted gear, trapezoid teeth', TRAP, 'sheet', 28, 40, 'swap', 4, false, '', null, '110'],
+    gear: ['Straight gear, trapezoid teeth', TRAP, 'sheet', 0, 40, 'swap', 4, false, '', null, '110'],
+    ...facing('112', 7, 39, 92, tooth(7, 0.7, 3.6, 8, 0.5, 0.33, 0.1), disc(0, 0, 1.6), 10),
+    ...pillar('112', 6, 30, -13, duo(6, 30, 2.5, 4.6, 3.4, 5, 0, 1.3, 0.35, -13, U0 / RT6))
+  }
+};
+const facingOf = e => e[10] || family(M.OUT[0]);
+// The opposite side faces outward, while the drawing stays as it is. Teeth that pointed outward then point inward.
+function turnInward() {
+  const o = M.OUT[outward].map(v => -v).join();
+  outward = M.OUT.findIndex(v => v.join() === o);
+}
+let flatRacks = false; // the example with two flat racks is shown
+function load(name) {
+  const e = EXAMPLES[dir][name] || EXAMPLES[dir].thin,
+    [, fill, wrap, repeats, starts, patch, width, dressed, pair, two, , inward] = e,
+    was = seat,
+    before = new Map(sites);
+  stow();
+  shape = name;
+  $('wrap').value = lastWrap = wrap;
+  outward = e[10] ? M.OUT.findIndex(v => family(v) === e[10]) : typeof fill === 'string' ? 1 : 0;
+  if (inward) turnInward();
+  seat = keyNow();
+  if (was === seat) past = [...past, before].slice(-100);
+  else {
+    const old = desk[seat];
+    past = old && old.outward === outward ? [...old.past, old.sites].slice(-100) : [];
+  }
+  future = [];
+  const out = unit(M.OUT[outward]),
+    side = M.stripeStep(M.OUT[outward]),
+    along = unit(side),
+    s = Math.hypot(...side) * U0;
+  const list =
+    typeof fill === 'string'
+      ? M.buildRod(fill)
+      : FIELD.filter(p => (fill.local ? fill(dot(p, along) * U0, dot(p, out) * U0, s) : fill(...flat(p).map(v => v / size()))));
+  sites = new Map((wrap === 'rod' ? M.clean(list) : list).map(p => [p.join(), { p, el: 'C' }]));
+  part = null;
+  if (dressed === true)
+    for (const v of sites.values()) {
+      const n = links(v.p);
+      v.el = n === 2 ? 'O' : n === 3 ? 'N' : 'C';
+    }
+  if (dressed === true)
+    for (const v of sites.values())
+      if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
+  if (pair === 'racks') {
+    $('rack').value = 'crossed';
+    bench.aim = true;
+    bench.along = false;
+  } else if (flatRacks) $('rack').value = '';
+  flatRacks = pair === 'racks';
+  $('pair').value = pair && !flatRacks ? pair : '';
+  aim = !!pair && !flatRacks;
+  if (pair) what = flatRacks ? 'flat' : 'ring';
+  wanted = { ...wanted, [wrap]: mat === 'Ge' && dir === '111' && name.startsWith('thin') ? 18 : repeats };
+  refit = true;
+  $('patch').value = patch || 'swap';
+  $('gap').value = $('rackGap').value = 0;
+  if (wrap !== 'rod') {
+    start = -Math.floor(width / 2);
+    $('width').min = 1;
+    $('width').value = width;
+    $('shown').value = pair === 'nut' || pair === 'worm' ? 6 : two || pair === 'racks' ? 2 : 3;
+    $('starts').min = -60;
+    $('starts').max = 60;
+    $('starts').value = starts;
+    oblique = true;
+  }
+  if (two) {
+    border = two.line;
+    $('side').value = 'in';
+    $('lost').value = two.lost;
+    $('stack').value = two.stack || 2;
+  }
+  if (e[10] && wrap !== 'rod') {
+    sort();
+    for (const [k, v] of sites) if (!kept.has(column(v.p))) sites.delete(k);
+  } // no loose ends in the examples
+  if (dressed === 'apart') {
+    // N and O only where they do not touch each other
+    sort();
+    const mine = [...sites.values()].filter(v => inStripe(v.p));
+    for (const [n, el] of [
+      [2, 'O'],
+      [3, 'N']
+    ])
+      for (const v of mine) {
+        const near = beside(v.p);
+        if (near.length === n && near.every(o => o.el === 'C')) v.el = el;
+      }
+    for (const v of sites.values()) if (!inStripe(v.p)) v.el = own(column(v.p))?.el || 'C';
+  }
+  if (e[10] && wrap === 'sheet') {
+    const { list, vec } = sort();
+    settle(
+      M.makeSystem({
+        rod: list,
+        vec,
+        out: M.OUT[outward],
+        repeats,
+        starts,
+        patch: $('patch').value,
+        clash: +$('clash').value,
+        elements: elementAt
+      })
+    );
+  }
+  last[dir] = last[dir + ' ' + wrap] = seat;
+}
+// Writes the automatically placed N and O of a ring into the drawing. Otherwise they could end up elsewhere once the drawing is turned.
+function settle(ring) {
+  for (const x of ring?.atoms || [])
+    if (x.p) {
+      const v = sites.get(column(x.p));
+      if (v && v.el !== x.el) sites.set(column(x.p), { ...v, el: x.el });
+    }
+  if (part)
+    for (const [k, v] of sites)
+      if (!inStripe(v.p)) {
+        const el = own(column(v.p))?.el;
+        if (el && el !== v.el) sites.set(k, { ...v, el });
+      }
+}
+// Puts the current drawing aside.
+function stow() {
+  if (seat) desk[seat] = { ...pack(), wrap: lastWrap };
+}
+function openDrawing(key) {
+  unpack(desk[key]);
+  seat = key;
+  lastWrap = $('wrap').value;
+  last[dir] = last[dir + ' ' + lastWrap] = key;
+}
+// Drawing for a ring type and a class of outward directions: the one used before, or an example, if possible of the same kind as now.
+function visit(wrap, f) {
+  const key = `${dir} ${wrap} ${f}`;
+  if (desk[key]) {
+    stow();
+    return openDrawing(key);
+  }
+  const kind = shape.replace(/\d+$/, ''),
+    fit = Object.entries(EXAMPLES[dir])
+      .filter(([, e]) => e[2] === wrap && facingOf(e) === f && !e[8])
+      .map(([k]) => k),
+    best = fit.find(k => k.replace(/\d+$/, '') === kind) || fit.find(k => k.startsWith('gear')) || fit[0];
+  if (best) return load(best);
+  // No example with two lattices here: start from the single gear.
+  load(Object.entries(EXAMPLES[dir]).find(([k, e]) => k.startsWith('gear') && facingOf(e) === f)[0]);
+  take(() => {
+    $('wrap').value = wrap;
+    $('patch').value = 'swap';
+  });
+  toast('No example with two lattices is known for this direction. This is the gear with one.');
+}
+// Same drawing, other ring type or outward direction.
+function take(change) {
+  const from = lastWrap;
+  stow();
+  change();
+  const now = $('wrap').value;
+  if (keyNow() !== seat) {
+    past = [];
+    future = [];
+  }
+  sites = new Map([...sites].filter(([, v]) => from === 'rod' || now !== 'rod' || !part || inStripe(v.p)));
+  wanted = { ...wanted };
+  seat = keyNow();
+  lastWrap = now;
+  border = null;
+  refit = true;
+  $('starts').min = -60;
+  $('starts').max = 60;
+  if (now === 'steps' && from !== 'steps')
+    wanted = { ...wanted, steps: Math.abs(+$('starts').value) >= 8 && from === 'sheet' ? wanted.sheet || 0 : 0 };
+  if (now === 'steps' && from !== 'steps') $('starts').value = Math.abs(+$('starts').value) >= 8 ? Math.abs(+$('starts').value) : 24;
+  last[dir] = last[dir + ' ' + now] = seat;
+}
+/* Turns the drawing to an equivalent outward direction with a rotation of the crystal: a signed permutation R of the axes and a shift t that map the lattice onto itself,
+   the rod onto itself and one outward direction onto the other. Preferred are shifts that keep the stripe borders on whole slices. Where none exists, the borders of a periodic
+   drawing may move by part of a slice. With two lattices they may not, so there a mirror image is taken instead. Straight teeth have no handedness, so the gear stays the same.
+   Opposite ⟨1 1 0⟩ directions across a ⟨1 1 1⟩ rod are always mirror images. */
+function turnTo(to) {
+  sort();
+  if (sys && !stale && built === sites) settle(sys);
+  const o = M.OUT[outward],
+    O = M.OUT[to],
+    A = M.AXIS,
+    step = M.stripeStep(o),
+    next = M.stripeStep(O),
+    n2 = dot(next, next),
+    w = +$('width').value,
+    tries = [];
+  for (const p of [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [0, 2, 1],
+    [2, 1, 0],
+    [1, 0, 2]
+  ])
+    for (let b = 0; b < 8; b++) {
+      const g = [b & 1 ? -1 : 1, b & 2 ? -1 : 1, b & 4 ? -1 : 1],
+        R = v => p.map((i, k) => g[k] * v[i]),
+        det = dot(R([1, 0, 0]), cross(R([0, 1, 0]), R([0, 0, 1])));
+      if (R(o).join() !== O.join() || Math.abs(dot(R(A), A)) !== dot(A, A)) continue;
+      for (let x = -4; x <= 4; x++)
+        for (let y = -4; y <= 4; y++)
+          for (let z = -4; z <= 4; z++) {
+            const t = [x, y, z],
+              c = dot(t, next) / n2,
+              off = Math.abs(c - Math.round(c));
+            if (
+              [[0, 0, 0], ...M.neighbours([0, 0, 0])].some(v => M.sublattice(add(R(v), t)) < 0) ||
+              M.neighbours([0, 0, 0]).some(v => !M.neighbours(t).some(q => q.join() === add(R(v), t).join()))
+            )
+              continue;
+            tries.push({
+              R,
+              t,
+              c: Math.round(c),
+              flip: dot(R(step), next) < 0,
+              cost:
+                (Math.abs(dot(t, O)) / Math.hypot(...O)) * 10 +
+                Math.abs(c) * 5 +
+                Math.hypot(...t) +
+                (dot(R(A), A) < 0 ? 1 : 0) +
+                (part ? off * (isSteps() ? 1000 : 100) : 0) +
+                (det < 0 ? (isSteps() ? 50 : 1000) : 0)
+            });
+          }
+    }
+  tries.sort((a, b) => a.cost - b.cost);
+  const { R, t, c, flip } = tries[0],
+    inside = new Set(part ? [...sites.keys()].filter(k => inStripe(sites.get(k).p)) : []),
+    move = p => M.reduce(add(R(p), t)).q;
+  const all = [sites, ...past, ...future].map(m => [...m].map(([k, v]) => [inside.has(k), { ...v, p: move(v.p) }]));
+  outward = to;
+  if (isSheet()) start = (flip ? -(start + w) : start) + c;
+  if (border !== null) border += dot(t, O);
+  sites = new Map();
+  sort(); // new borders
+  const maps = all.map(l => {
+    const m = new Map();
+    for (const [mine, v] of l) if (!mine && !(part && inStripe(v.p))) m.set(v.p.join(), v);
+    for (const [mine, v] of l)
+      if (mine || (part && inStripe(v.p))) {
+        const k = column(v.p);
+        if (mine || !m.has(k)) m.set(k, { ...v, p: k.split(',').map(Number) });
+      }
+    return m;
+  });
+  sites = maps[0];
+  future = maps.slice(1 + past.length);
+  past = maps.slice(1, 1 + past.length);
+  refit = true;
+}
+function face(to) {
+  // an arrow was pressed
+  if (to === outward) return;
+  const f = family(M.OUT[to]);
+  if ($('carry').checked)
+    take(() => {
+      outward = to;
+    });
+  else {
+    if (f !== family(M.OUT[outward])) visit($('wrap').value, f);
+    if (outward !== to) turnTo(to);
+  }
+  update();
+}
+const DESK = ['wrap', 'width', 'starts', 'shown', 'patch', 'side', 'lost', 'stack'];
+const pack = () => ({ sites, past, future, outward, start, wanted, border, ...Object.fromEntries(DESK.map(i => [i, $(i).value])) });
+const unpack = d => {
+  ({ sites, past, future, outward, start, wanted, border = null } = d);
+  if (d.side === 'both') d.side = 'in';
+  $('stack').value = 2;
+  $('width').min = 1;
+  $('starts').min = -60;
+  $('starts').max = 60;
+  for (const i of DESK) if (d[i] !== undefined) $(i).value = d[i];
+  refit = true;
+};
+// Number of drawn neighbours of a site. Inside the stripe its repeats count too.
+const links = p => beside(p).length;
+function beside(p) {
+  const here = part && inStripe(M.reduce(p).q);
+  if (part?.vec.second)
+    return M.around(p, part.vec)
+      .filter(n => !n.off)
+      .map(n => own(here ? n.q.join() : M.reduce(n.n).q.join()))
+      .filter(Boolean);
+  return M.neighbours(p)
+    .map(n => own(here ? column(n) : M.reduce(n).q.join()))
+    .filter(Boolean);
+}
+const inStripe = p => {
+  if (part.vec.second) return M.home(p, part.vec).l === 0;
+  const k = M.reduce(p, part.step).k;
+  return k >= part.start && k < part.start + part.width;
+};
+// Lengths of this crystal compared with diamond. Shapes and brush follow it, so the drawing stays the same.
+const size = () => M.U / 0.89175;
+function setMaterial(name) {
+  mat = name;
+  names = M.material(name).names;
+  COLOUR = LOOKS[name];
+  relabel();
+}
+function relabel() {
+  const { C, N, O } = names,
+    dot = (e, t) => `<span><i style="${e}"></i>${t}</span>`,
+    abc =
+      dir === '111'
+        ? ['A', 'B', 'C']
+            .map((t, i) => dot(`background:#7b8492;width:${[15, 11, 7][i]}px;height:${[15, 11, 7][i]}px`, 'layer ' + t))
+            .join('')
+        : '';
+  document.querySelectorAll('[data-mat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mat === mat));
+  $('key').innerHTML =
+    [...new Set(M.OUT.map(family))].map(f => dot(`background:${FAMILY[f]};border-radius:2px`, `${miller(f)} outward`)).join('') +
+    dot('background:radial-gradient(#fff 28%,#7b8492 32%)', 'placed to avoid H overlap') +
+    dot('border:2px dashed #7b8492', 'left out') +
+    dot('border:2px solid #2a7f5f;background:#cfe8dc', 'separate piece') +
+    dot('border:2.5px solid #d01c8b', 'floppy chain') +
+    abc;
+  $('elements').innerHTML = ['C', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
+    .map(
+      (e, i) =>
+        `<button data-el="${e}"${i > 2 ? ` class="odd" title="${i > 6 ? `Sparse ${names[e]} in ${CRYSTAL[mat]}, keeps four bonds` : `${names[e]} fits the bond lengths of ${CRYSTAL[mat]} less well`}"` : ''} aria-pressed="${e === element}"><i style="background:${css(COLOUR[e])}"></i>${names[e]}</button>`
+    )
+    .join('');
+  document.querySelectorAll('.rep').forEach(e => (e.textContent = `${N} and ${O}`));
+  const t = { swap: `H, clashing ${C} becomes ${N} or ${O}`, fill: `H, ${O} or ${N} on empty ${C} sites` };
+  for (const o of $('patch').options) if (t[o.value]) o.textContent = t[o.value];
+}
+// Rod direction. Every direction keeps its own drawing and settings.
+function go(name, wrap) {
+  stow();
+  seat = null;
+  dir = String(name);
+  const d = M.use(dir);
+  RIGHT = unit(d.right);
+  UP = unit(d.up);
+  if (!fields[dir]) {
+    const field = M.columns([0, 0, 0], 45 * size());
+    fields[dir] = [field, field.filter(p => M.sublattice(p) === 0).flatMap(p => M.neighbours(p).map(q => [p, q]))];
+  }
+  [FIELD, LINKS] = fields[dir];
+  if (!FIELD[0].k)
+    for (const p of [...FIELD, ...LINKS.flat()]) {
+      p.f = flat(p).map(v => v / M.U);
+      p.q = M.reduce(p).q;
+      p.k = p.q.join();
+    } // for quick drawing
+  document.querySelectorAll('[data-out]').forEach(b => b.remove());
+  $('draw').insertAdjacentHTML(
+    'beforeend',
+    d.out
+      .map((v, i) => {
+        const [x, y] = flat(unit(v)).map(q => q / M.U),
+          f = family(v),
+          t = `[${plain(v)}] outward, one of ${miller(f)}. The arrow points away from the ring center.`;
+        return `<button data-out="${i}" title="${t}" aria-label="${t}" style="color:${FAMILY[f]};left:calc(50% + ${x.toFixed(4)} * var(--r));top:calc(50% - ${y.toFixed(4)} * var(--r))"><svg width="22" height="22" viewBox="-11 -11 22 22"><path transform="rotate(${(-Math.atan2(y, x) * 180) / Math.PI})" d="M-9-2.5H1V-8L10 0L1 8V2.5H-9Z" fill="currentColor"/></svg></button>`;
+      })
+      .join('')
+  );
+  part = null;
+  relabel();
+  $('seen').textContent = `Cross-section, seen along [${dir.split('').join(' ')}]`;
+  const list = Object.entries(EXAMPLES[dir]),
+    item = ([k, e]) => `<option value="${k}">${e[0]}</option>`,
+    group = (t, l) => (l.length ? `<optgroup label="${t}">${l.map(item).join('')}</optgroup>` : '');
+  $('preset').innerHTML =
+    '<option value="">Examples</option>' +
+    group(
+      'Moving pairs',
+      list.filter(([, e]) => e[8])
+    ) +
+    [...new Set(M.OUT.map(family))]
+      .map(f =>
+        group(
+          `${miller(f)} outward`,
+          list.filter(([, e]) => !e[8] && facingOf(e) === f)
+        )
+      )
+      .join('');
+  if (!wrap && last[dir]) return openDrawing(last[dir]);
+  if (wrap && last[dir + ' ' + wrap]) return openDrawing(last[dir + ' ' + wrap]);
+  sites = new Map();
+  past = [];
+  future = [];
+  border = null;
+  const fits = k => EXAMPLES[dir][k] && (!wrap || EXAMPLES[dir][k][2] === wrap);
+  load(fits(shape) ? shape : Object.keys(EXAMPLES[dir]).find(k => fits(k) && (k === 'gear' || k.startsWith('step'))) || 'thin');
+}
