@@ -1,0 +1,11 @@
+# Tests
+
+They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev) with Chromium.
+
+| Command | Checks |
+| --- | --- |
+| `node tests/examples.js 110` (also `100`, `111`) | Every example gives the same ring as before (`expected-….json`). After an intended change, store the new results with `--write`. |
+| `node tests/pairs.js` | Every moving pair meshes. `node tests/pairs.js 0 3`, `1 3` and `2 3` share the work between three windows. |
+| `node tests/page.js` | Phone width, diagrams of the analyses, films of a break, saved drawings and pictures |
+
+`md-test.js` is the molecular dynamics run behind the table under "Survival times". It needs Node.js only.
