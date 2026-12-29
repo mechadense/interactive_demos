@@ -9,6 +9,7 @@
      starts   stripes in one turn (teeth), the sign tells which way a thread winds
      width, first   slices of one stripe and the number of its first slice
      surface, clash, single   how the surface is closed: rule, distance in Å below which H atoms clash, atoms with one bond kept
+     weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash, N that loses a neighbour at a cut becomes O
      inward                   teeth point to the axis
      lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line. One number if all are equal
      lines    { in, out }: heights of the transition lines inward and outward from the first lattice, in quarters of the cell times the length of `out`
@@ -89,7 +90,7 @@ const Design = (() => {
     return sites;
   }
   // d: a drawing as the page keeps it, with crystal, rod direction and surface rule next to it.
-  function pack({ mat, dir, inner = false, design: d, clash = 2, single = false }) {
+  function pack({ mat, dir, inner = false, design: d, clash = 2, single = false, weak = true, trim = true }) {
     return {
       crystal: mat,
       rod: dir,
@@ -102,6 +103,8 @@ const Design = (() => {
       surface: d.patch,
       clash: +clash,
       single: !!single,
+      weak: !!weak,
+      trim: !!trim,
       inward: !!inner,
       ...(d.wrap === 'steps' ? { ...linesTo(d.lines, mat), behind: (d.lines && writeRest(d.hidden)) || undefined } : {}),
       atoms: write(d.sites),
@@ -149,6 +152,8 @@ const Design = (() => {
       dir: o.rod,
       clash: +o.clash || 2,
       single: !!o.single,
+      weak: o.weak !== false,
+      trim: o.trim !== false,
       teeth: Math.abs(o.starts),
       inner: !!o.inward,
       mirror: !!o.mirror,

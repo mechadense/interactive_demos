@@ -122,6 +122,11 @@ run(async check => {
         return [...H].filter(i => 'NMV'.includes(sys.atoms[i].el)).length + ' of ' + sys.trimmed;
       });
     check('O instead of NH where a flank is cut', (await sticking()) === '0 of 6', await sticking());
+    await page.click('#trim');
+    await ready();
+    check('or N keeps its H when the box is off', /^[1-9]\d* of 0$/.test(await sticking()), await sticking());
+    await page.click('#trim');
+    await ready();
 
     await page.click('[data-cell="rod 111"]');
     await page.selectOption('#preset', 'hubH');

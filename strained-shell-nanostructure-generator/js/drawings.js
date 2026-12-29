@@ -154,7 +154,7 @@ const facing = (f, w, z, repeats, shape, rod, rodRepeats) => ({
 const pillar = (f, w, z, line, shape) => ({
   ['step' + f]: ['Straight gear on a second ring, two lattices', shape, 'steps', 0, z, 'swap', w, 'apart', '', { line, lost: 1 }, f]
 });
-const TRAP = tooth(4, 0, 3.6, 8, 0.5, 0.33, 0.1); // rods along ⟨1 1 1⟩: flanks slanted enough to touch an equal tooth on both sides
+const TRAP = tooth(4, 0, 3.6, 9.5, 0.5, 0.36, 0.1); // rods along ⟨1 1 1⟩: both flanks touch an equal tooth before its tip reaches the ground
 const EXAMPLE_ROD = 'Thin rod';
 /* Drexler's large bearing. Each entry is one atom layer from the inside to the outside: the element (Q: sulfur) and where the columns sit, in half
    steps along the ring axis, mirrored to the other side. The outer ring is turned inward, so its list starts at the outside. */
@@ -321,7 +321,7 @@ const EXAMPLES = {
     gear: ['Straight gear, trapezoid teeth', TRAP, 'sheet', 0, 40, 'swap', 4, false, '', null, '110'],
     hubH: [
       'Straight gear with a long hub, H only',
-      tooth(4, 0, 4.8, 8, 0.5, 0.33, 0.1),
+      tooth(4, 0, 4.8, 9.5, 0.5, 0.36, 0.1),
       'sheet',
       0,
       16,
@@ -834,6 +834,9 @@ function showCrystals() {
     $('activeRow').innerHTML =
       'Draw in lattice ' +
       all.map(i => `<button data-active="${i}" aria-pressed="${i === active}">${numbered(i)} ${CRYSTAL[crystalOf(i)]}</button>`).join(' ');
+  $('weakPair').textContent = `${said('O')}–${said('O')} and ${said('N')}–${said('O')}`;
+  document.querySelectorAll('.repN').forEach(e => (e.textContent = said('N')));
+  document.querySelectorAll('.repO').forEach(e => (e.textContent = said('O')));
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
   const t = {
     swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,

@@ -125,7 +125,20 @@ function build() {
   $('hOut').textContent = steps
     ? `${starts}, slanted ${((Math.atan2(N * A, starts * W) * 180) / Math.PI).toFixed(0)}° from the axis`
     : `${String(starts).replace('-', '−')}, slanted ${((Math.atan2(Math.abs(starts) * W, N * A) * 180) / Math.PI).toFixed(0)}°`;
-  plan = { rod: list, vec, out, repeats: N, starts, patch: $('patch').value, clash, elements: elementAt };
+  plan = {
+    rod: list,
+    vec,
+    out,
+    repeats: N,
+    starts,
+    patch: $('patch').value,
+    clash,
+    elements: elementAt,
+    weak: $('weak').checked,
+    trim: $('trim').checked
+  };
+  $('weakBox').hidden = $('patch').value !== 'swap';
+  $('trimBox').hidden = !tiers;
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
   sys = profile = cleaned.length > MOST ? null : M.makeSystem(plan);
   const stack = tiers && !tiers.solo && stackPlan(plan);
@@ -179,7 +192,10 @@ function build() {
                   : ' The stripes do not touch, so these are separate rings.'
                 : '') +
               (sys.swapped
-                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To prevent this, set "Surface passivation" to H only.${sys.clashing ? ` ${sys.clashing} H clashes stay, because two replacements must not touch.` : ''}`
+                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To prevent this, set "Surface passivation" to H only.${weakNote()}`
+                : '') +
+              (sys.clashing
+                ? ` ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''} stay${sys.clashing > 1 ? '' : 's'}. ${whyStuck()}`
                 : '') +
               (sys.misfit
                 ? ` ${sys.misfit} painted ${said('N')} or ${said('O')} no longer fit${sys.misfit > 1 ? '' : 's'} and count${sys.misfit > 1 ? '' : 's'} as ${said('C')}.`

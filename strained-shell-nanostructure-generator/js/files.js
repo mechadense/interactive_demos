@@ -136,6 +136,8 @@ const designNow = () => {
     inner: pointsInNow(),
     clash: $('clash').value,
     single: $('single').checked,
+    weak: $('weak').checked,
+    trim: $('trim').checked,
     design: {
       ...p,
       sites: mine(sites),
@@ -162,6 +164,8 @@ function pick(input, use) {
 function showDesign(o) {
   $('clash').value = o.clash;
   $(o.single ? 'single' : 'singleOff').checked = true;
+  $('weak').checked = o.weak;
+  $('trim').checked = o.trim;
   openPart(o);
 }
 $('saveDesign').onclick = () => {

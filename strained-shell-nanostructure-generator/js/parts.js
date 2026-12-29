@@ -103,6 +103,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
       starts: Math.sign(first) * z,
       patch: $('patch').value,
       clash: +$('clash').value,
+      weak: $('weak').checked,
       elements: elementAt
     });
     if (!S) return null;
@@ -133,6 +134,8 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
         dir: d,
         clash: $('clash').value,
         single: $('single').checked,
+        weak: $('weak').checked,
+        trim: $('trim').checked,
         inner,
         design: { ...pack(), sites: new Map(sites) }
       },
@@ -290,7 +293,7 @@ document.fonts?.ready.then(() => {
 });
 new MutationObserver(legend).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 // Hands the drawings over when a newer version of the page is loaded.
-const KEEP = ['gap', 'rackGap', 'pair', 'cut', 'teeth', 'rack', 'even', 'ends', 'single', 'clash', 'colour', 'temp'];
+const KEEP = ['gap', 'rackGap', 'pair', 'cut', 'teeth', 'rack', 'even', 'ends', 'single', 'weak', 'trim', 'clash', 'colour', 'temp'];
 window.claude?.hot?.snapshot?.(() => {
   stow();
   return {

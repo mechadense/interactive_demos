@@ -717,7 +717,13 @@ const Model = (() => {
         let el = o.elements(a.p);
         if (!el || el === 'C') return;
         // An N that lost its third neighbour at a cut would get an H that sticks out, often between the teeth. O of the same row of the periodic table needs none.
-        if (AT_CUT[el] && bonded[i] === 2 && o.cut?.(a.p) && !partners[i].some(j => patchy(o.elements(atoms[j].p) || 'C'))) {
+        if (
+          o.trim !== false &&
+          AT_CUT[el] &&
+          bonded[i] === 2 &&
+          o.cut?.(a.p) &&
+          !partners[i].some(j => patchy(o.elements(atoms[j].p) || 'C'))
+        ) {
           el = AT_CUT[el];
           sys.trimmed++;
         }
@@ -791,10 +797,17 @@ const Model = (() => {
     }
     if (o.patch !== 'h')
       for (let rest = pairs; rest.length;) {
-        // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak.
+        // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak. Only when nothing else helps, and if wanted (weak), one such bond is accepted.
         const n = new Map(),
-          taken = i => atoms[i].el !== 'C' || beside[i].length < 2 || beside[i].some(j => swap.has(j) || patchy(atoms[j].el));
-        for (const p of rest) for (const i of new Set(p)) if (!taken(i)) n.set(i, (n.get(i) || 0) + 1);
+          close = i => beside[i].filter(j => swap.has(j) || patchy(atoms[j].el)),
+          free = most => {
+            for (const p of rest)
+              for (const i of new Set(p))
+                if (atoms[i].el === 'C' && beside[i].length > 1 && close(i).length <= most && close(i).every(j => !close(j).length))
+                  n.set(i, (n.get(i) || 0) + 1);
+          };
+        free(0);
+        if (!n.size && o.weak) free(1);
         if (!n.size) {
           sys.clashing = rest.length;
           sys.stuck = new Set(rest.flat());
@@ -811,6 +824,7 @@ const Model = (() => {
       }
     for (const i of swap) atoms[i].el = hs.filter(h => h.i === i).length > 1 ? 'O' : 'N';
     sys.swapped = swap.size;
+    sys.weak = bonds.filter(b => (swap.has(b.i) && patchy(atoms[b.j].el)) || (swap.has(b.j) && patchy(atoms[b.i].el))).length;
     for (const h of hs)
       if (!swap.has(h.i)) {
         const j = atoms.push({ el: 'H', pos: h.pos }) - 1;
@@ -881,12 +895,15 @@ const Model = (() => {
     vec.atoms = find;
     // Where H atoms clash and a drawn N or O next to them stands in the way, that one becomes the crystal's own atom again. The best try counts.
     let sys = null,
-      back = 0;
+      back = 0,
+      best;
+    const attempt = weak => makeSystem({ ...o, weak, rod, elements: p => what.get(keyOf(p))?.el, cut: p => what.get(keyOf(p))?.firm });
     for (let round = 0, gone = 0; round < 6; round++) {
-      const s = makeSystem({ ...o, rod, elements: p => what.get(keyOf(p))?.el, cut: p => what.get(keyOf(p))?.firm });
+      const s = attempt(false);
       if (!sys || (s && s.clashing < sys.clashing)) {
         sys = s;
         back = gone;
+        best = new Map([...what].map(([k, v]) => [k, v.el]));
       }
       if (!s?.clashing) break;
       const asDrawn = a => [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(what.get(keyOf(a.p))?.el);
@@ -901,6 +918,10 @@ const Model = (() => {
       if (!block.size) break;
       for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
+    }
+    if (sys?.clashing && o.weak) {
+      for (const [k, el] of best) what.get(k).el = el;
+      sys = attempt(true);
     }
     if (sys) sys.restored = back;
     every(v => delete v.whole);

@@ -126,16 +126,18 @@ function easeFlat() {
   if (!own.done) setTimeout(go, 10);
 }
 const drawnLayers = () => tiers.list.filter((_, i) => !isEmpty(i));
+const weakNote = () =>
+  sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${said('N')} and ${said('O')} atoms.` : '';
 // Only the crystal's own atom becomes N or O. Other painted atoms keep their H.
 function whyStuck() {
   const painted = [...new Set([...sys.stuck].map(i => sys.atoms[i].role).filter(e => !'CNO'.includes(e)))];
   return painted.length
     ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`
-    : 'Two replacements must not touch.';
+    : `The ${said('C')} atoms there already have ${said('N')} or ${said('O')} next to them.`;
 }
 const stackNote = () =>
   `${sys.atoms.length} atoms per tooth ${tiers.list.length > 1 ? `in ${drawnLayers().length} layer${drawnLayers().length > 1 ? 's' : ''}` : `in ${tiers.list[0].length} crystal slice${tiers.list[0].length > 1 ? 's' : ''}`}, ends included.` +
-  (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.` : '') +
+  (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.${weakNote()}` : '') +
   (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms). ${whyStuck()}` : '') +
   (sys.touching?.size
     ? ` ${sys.touching.size} atoms of different lattices touch between two layers (pink). They are not bonded, and nothing pushes them apart here. Leave a crystal slice or a ring free there.`
