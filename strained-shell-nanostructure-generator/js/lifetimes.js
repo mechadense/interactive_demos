@@ -52,6 +52,7 @@ const holdOf = q => hold[q] || 0;
 function holdAll() {
   clearTimeout(holding);
   if (!sys) return;
+  if (easeOn) return void (unsettled = true);
   const s = sys,
     Y = rel.X,
     T = +$('temp').value || 300,
@@ -123,7 +124,7 @@ let pulled = { of: null, list: [] },
   pulling = 0;
 function pullAll() {
   clearTimeout(pulling);
-  if ($('colour').value !== 'out' || !sys || pulled.of === sys) return;
+  if ($('colour').value !== 'out' || !sys || easeOn || pulled.of === sys) return;
   const s = sys,
     Y = rel.X,
     list = [];

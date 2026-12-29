@@ -54,7 +54,7 @@ function info(name, m, rel) {
   ];
   // Largest force in a bond between two heavy atoms, in nN, and as a pressure: all bonds through a {1 1 1} plane loaded like this one.
   if (name !== 'straight') {
-    const dense = 4 / Math.sqrt(3) / (4 * M.U) ** 2,
+    const dense = b => 4 / Math.sqrt(3) / (4 * M.U * ((sys.atoms[b.i].p && M.layer(sys.atoms[b.i].p, sys.lattices)?.size) || 1)) ** 2, // in the crystal of its stripe
       load = sys.bonds.map((b, q) => {
         const x = Math.exp(-b.par.b * b.par.r * m.stretch[q]);
         return H(b) ? 0 : 2 * b.par.D * b.par.b * x * (1 - x) * NEWTON;
@@ -68,21 +68,21 @@ function info(name, m, rel) {
       if (f > 0.005)
         rows.push([
           text,
-          `${f.toFixed(2)} nN in ${names[sys.atoms[b.i].el]}–${names[sys.atoms[b.j].el]}, like ${Number((f * dense * 1e6).toPrecision(2)).toLocaleString('en')} bar`
+          `${f.toFixed(2)} nN in ${names[sys.atoms[b.i].el]}–${names[sys.atoms[b.j].el]}, like ${Number((f * dense(b) * 1e6).toPrecision(2)).toLocaleString('en')} bar`
         ]);
     }
   }
   if (name === 'straight')
     rows.push(
       [
-        'Per repeat',
+        'Per crystal slice',
         ['C', 'H', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
           .filter(count)
           .map(e => count(e) + ' ' + names[e])
           .join(', ')
       ],
       ['Offset', `${(sys.dR >= 0 ? '+' : '−') + Math.abs(sys.dR).toFixed(2)} Å outward`],
-      ['H clashes', sys.clashes + ' per repeat']
+      ['H clashes', sys.clashes + ' per crystal slice']
     );
   else {
     const E = name === 'mapped' ? M.energy(sys, sys.mapped, new Float64Array(sys.mapped.length)) : rel.E;
@@ -101,7 +101,11 @@ function info(name, m, rel) {
     rows.push(['Strain energy', (E / heavy).toFixed(2) + ' eV per heavy atom']);
     if (name === 'relaxed')
       rows.push(
-        sys.vec ? ['Tube length', pct(M.axialStrain(sys, rel.X))] : ['Rod rolled by', Math.abs(M.roll(sys, rel.X)).toFixed(0) + '°']
+        sys.block
+          ? ['Teeth', sys.N]
+          : sys.vec
+            ? ['Tube length', pct(M.axialStrain(sys, rel.X))]
+            : ['Rod rolled by', Math.abs(M.roll(sys, rel.X)).toFixed(0) + '°']
       );
   }
   if (name === 'relaxed' && share !== null)

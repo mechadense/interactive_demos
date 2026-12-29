@@ -176,7 +176,7 @@
       time = Math.min(film.end, film.opened + 400);
     } else time = 0;
     $('filmText').textContent =
-      `Bare diamond rod with 8 atoms per repeat, ${film.repeats} repeats, ${film.T} K. The most stretched bonds are at ${(film.stretch * 100).toFixed(1)} %. ` +
+      `Bare diamond rod with 8 atoms per crystal slice, ${film.repeats} crystal slices, ${film.T} K. The most stretched bonds are at ${(film.stretch * 100).toFixed(1)} %. ` +
       (film.closed
         ? `One bond opens and closes again ${((film.closed - film.opened) / 1000).toFixed(1)} ps later.`
         : 'One bond opens and stays open. The bonds around it hold.');

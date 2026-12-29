@@ -12,7 +12,7 @@ const file = path.join(__dirname, `expected-${direction}.json`);
 run(async check => {
   const { browser, page, errors } = await open();
   await page.click(`[data-cell="rod ${direction}"]`);
-  const names = await page.$$eval('#preset option', l => l.map(o => o.value).filter(Boolean));
+  const names = await page.$$eval('#preset option', l => l.map(o => o.value).filter(v => v && !v.includes(':') && !EXAMPLES[dir][v]?.[12])); // layers.js tests the ones with layers
   const found = {};
   for (const name of names) {
     await page.click(`[data-cell="rod ${direction}"]`); // examples for one ring type only change to it by themselves
@@ -28,5 +28,9 @@ run(async check => {
   if (process.argv.includes('--write')) return fs.writeFileSync(file, JSON.stringify(found, null, 1) + '\n');
   const expected = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const name of new Set([...Object.keys(expected), ...names]))
-    check(name, found[name] === expected[name], found[name] === expected[name] ? '' : `\n  expected ${expected[name]}\n  found    ${found[name]}`);
+    check(
+      name,
+      found[name] === expected[name],
+      found[name] === expected[name] ? '' : `\n  expected ${expected[name]}\n  found    ${found[name]}`
+    );
 });

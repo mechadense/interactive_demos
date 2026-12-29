@@ -1,7 +1,16 @@
 'use strict';
 // The sketch: painting, zoom, stripes and transition lines.
 const layer = p => ((Math.round((p[0] + p[1] + p[2] - 3 * M.sublattice(p)) / 4) % 3) + 3) % 3; // 0, 1, 2 = A, B, C
+// What a drawn atom really is, as a letter of the first lattice. The drawing of each lattice uses the letters of its own crystal, so its C, N and O fit in every crystal.
+const realEl = v => v && M.inFirst(v.el, part?.vec ? M.layer(v.p, part.vec) : null);
 let sketchQueued = false;
+const TINY = 1.8, // pixels per Å of diamond below which the empty grid is left out
+  FARTHEST = 260; // of the grid, in Å of diamond
+function widen(r) {
+  const before = FIELD;
+  growField(Math.min(FARTHEST, Math.ceil(r / 25) * 25));
+  if (FIELD !== before) place();
+}
 const sketchSoon = () => {
   if (!sketchQueued) {
     sketchQueued = true;
@@ -11,10 +20,10 @@ const sketchSoon = () => {
     });
   }
 };
-// Left window: the own drawing, with everything outside the stripe kept but greyed out. Right window: the stripe and its repeats.
+// Left window: the own drawing, with everything outside the stripe kept but greyed out. Folded away: the stripe and its repeats.
 const sketch = () => {
   sketchTo('sketch', false);
-  if (part) sketchTo('tiled', true);
+  if (part && $('tileBox').open) sketchTo('tiled', true);
 };
 function sketchTo(id, repeats) {
   const [g, w, h] = context($(id)),
@@ -22,8 +31,11 @@ function sketchTo(id, repeats) {
   if (!w) return;
   if (!repeats) $('draw').style.setProperty('--r', R - 22 + 'px');
   const z = (R - 46) / view,
-    dotted = z * size(),
-    X = p => [w / 2 + (p.g[0] * M.U - pan[0]) * z, h / 2 - (p.g[1] * M.U - pan[1]) * z],
+    dotted = z * size();
+  // The grid grows until it fills the picture. Lattices further out are drawn smaller and need more of it.
+  if (dotted >= TINY)
+    widen((Math.hypot(w, h) / 2 / z + Math.hypot(...pan)) / size() / Math.min(1, ...lattices().map(s => Math.min(s.f, s.size))));
+  const X = p => [w / 2 + (p.g[0] * M.U - pan[0]) * z, h / 2 - (p.g[1] * M.U - pan[1]) * z],
     two = part?.vec.second,
     edges = [];
   document.querySelectorAll('[data-out]').forEach(b => b.setAttribute('aria-pressed', b.dataset.out == outward));
@@ -37,7 +49,7 @@ function sketchTo(id, repeats) {
   }
   g.save();
   g.beginPath();
-  g.arc(w / 2, h / 2, R - 42, 0, 7);
+  g.rect(0, 0, w, h);
   g.fillStyle = '#fff';
   g.fill();
   g.clip();
@@ -57,10 +69,10 @@ function sketchTo(id, repeats) {
     for (const c of [at(a, -150), at(b, -150), at(b, 150), at(a, 150)]) g.lineTo(...c);
     g.fill();
     for (const e of [a, b]) edges.push([at(e, -150), at(e, 150)]);
-    for (const [i, s] of lattices().entries()) {
+    for (const s of lattices()) {
       const y = heightOf(s),
         end = 150 * s.side;
-      for (const [lo, hi, ink] of i % 2
+      for (const [lo, hi, ink] of s.index % 2 === 0
         ? [
             [-150, 150, '#e4e7eb'],
             [a, b, '#fff']
@@ -78,14 +90,14 @@ function sketchTo(id, repeats) {
   }
   // Colours follow the patched ring, so swapped or filled sites show as N or O.
   const el = new Map();
-  if (stale) for (const k of kept) el.set(k, own(k).el);
-  else if (sys)
-    for (const a of sys.atoms)
+  if (stale) for (const k of kept) el.set(k, realEl(own(k)));
+  else if (profile)
+    for (const a of profile.atoms)
       if (a.p) {
         const k = column(a.p);
-        if (!el.has(k) || a.el !== 'C') el.set(k, a.el);
+        if (!el.has(k) || a.role !== 'C') el.set(k, a.el);
       }
-  if (!sys && !stale) for (const k of kept) el.set(k, 'C'); // too many atoms to compute, but the drawing itself is fine
+  if (!profile && !stale) for (const k of kept) el.set(k, 'C'); // too many atoms to compute, but the drawing itself is fine
   // What every visible site shows: here = inside the stripe, e = element in the ring or one of its repeats, v = own drawing.
   const seen = new Map(),
     look = p => {
@@ -99,16 +111,19 @@ function sketchTo(id, repeats) {
           (o = {
             here: here || repeats,
             v: here || !repeats ? mine : null,
-            ring: here || repeats ? el.get(here ? k : column(q)) : mine?.el
+            ring: here || repeats ? el.get(here ? k : column(q)) : realEl(mine)
           })
         );
       }
       return o;
     };
-  const visible = q => Math.hypot(q[0] - w / 2, q[1] - h / 2) < R;
-  for (const pass of [0, 1])
+  const visible = q => q[0] > -30 && q[0] < w + 30 && q[1] > -30 && q[1] < h + 30;
+  const tiny = dotted < TINY; // so small that empty places cannot be seen
+  // Lines of the same look are drawn in one go, which is much faster.
+  for (const pass of tiny ? [1] : [0, 1]) {
+    const paths = new Map();
     for (const [a, b] of LINKS) {
-      if (a.two !== b.two) continue;
+      if (a.two !== b.two || (tiny && !look(a).ring && !look(a).v)) continue;
       const p = X(a),
         q = X(b);
       if (!visible(p)) continue;
@@ -116,30 +131,65 @@ function sketchTo(id, repeats) {
         d = look(b),
         both = !!(c.ring && d.ring),
         drawn = !!(c.here && d.here && c.v && d.v);
-      if ((both || drawn) !== !!pass) continue;
-      g.strokeStyle = both ? (c.here || d.here ? '#4b5260' : '#a9b0ba') : drawn ? '#b5bbc4' : c.here && d.here ? '#e3e6ea' : '#d6dade';
-      g.lineWidth = both || drawn ? Math.max(1.5, 0.16 * dotted) : Math.min(1.5, 0.08 * dotted);
-      g.beginPath();
-      g.moveTo(...p);
-      g.lineTo(...q);
-      g.stroke();
+      if ((both || drawn) !== !!pass || (tiny && !pass)) continue;
+      const ink = both ? (c.here || d.here ? '#4b5260' : '#a9b0ba') : drawn ? '#b5bbc4' : c.here && d.here ? '#e3e6ea' : '#d6dade',
+        wide = both || drawn ? Math.max(1.5, 0.16 * dotted) : Math.min(1.5, 0.08 * dotted);
+      const key = ink + wide;
+      let path = paths.get(key);
+      if (!path) paths.set(key, (path = { ink, wide, d: new Path2D() }));
+      path.d.moveTo(...p);
+      path.d.lineTo(...q);
     }
+    for (const { ink, wide, d } of paths.values()) {
+      g.strokeStyle = ink;
+      g.lineWidth = wide;
+      g.stroke(d);
+    }
+  }
   if (two) between(g, X, look, z, dotted, repeats);
   // Dots, later kinds on top: empty, carbon, N or O, then loose atoms and the own drawing outside the stripe.
   const dots = [[], [], [], []],
     full = new Map(),
     spotOf = ([x, y]) => Math.round(x * 4) + ',' + Math.round(y * 4),
-    chain = new Set(sys && !stale ? [...sys.chain].map(i => column(sys.atoms[i].p)) : []);
+    chain = new Set(profile && !stale ? [...profile.chain].map(i => column(profile.atoms[i].p)) : []);
   for (const p of FIELD) {
+    const o = look(p);
+    if (tiny && !o.ring && !o.v) continue;
     const at = X(p);
     if (!visible(at)) continue;
-    const o = look(p);
     if (o.ring) {
       const k = spotOf(at);
       if (!full.has(k)) full.set(k, []);
       full.get(k).push(o.ring);
     }
     dots[o.v && !o.ring ? 3 : o.ring ? (o.ring === 'C' ? 1 : 2) : 0].push([p, at, o]);
+  }
+  const back = tiers?.behind && drawingOf(tiers.at + tiers.behind); // the layer next to this one, muted
+  if (back) {
+    g.fillStyle = '#c9def2';
+    for (const p of FIELD) {
+      const at = X(p),
+        k = repeats ? column(p) : p.k;
+      if (!visible(at) || !back.has(k) || (!repeats && !inside(p.q))) continue;
+      g.beginPath();
+      g.arc(...at, 0.62 * dotted, 0, 7);
+      g.fill();
+    }
+  }
+  if (dir !== '111') {
+    // Empty places, all in one go.
+    for (const inner of [true, false]) {
+      const path = new Path2D();
+      for (const [p, [x, y], { here }] of dots[0])
+        if (!!here === inner) {
+          const r = 0.2 * dotted;
+          path.moveTo(x + r, y);
+          path.arc(x, y, r, 0, 7);
+        }
+      g.fillStyle = inner ? '#d5d9df' : '#cbd0d6';
+      g.fill(path);
+    }
+    dots[0] = [];
   }
   for (const [p, [x, y], { here, v, ring }] of dots.flat()) {
     const lone = here && v && !ring,
@@ -152,18 +202,10 @@ function sketchTo(id, repeats) {
     g.arc(
       x,
       y,
-      (ring || lone ? [0.38, 0.33, 0.28][l] : dir === '111' ? [0.28, 0.2, 0.12][l] : 0.2) * dotted * (p.two ? p.two.f : 1),
+      (ring || lone ? [0.38, 0.33, 0.28][l] : dir === '111' ? [0.28, 0.2, 0.12][l] : 0.2) * dotted,
       halves ? Math.PI * (upper ? -0.5 : 0.5) : 0,
       halves ? Math.PI * (upper ? 0.5 : 1.5) : 7
     );
-    if (lone && floating.has(p.join())) {
-      g.fillStyle = '#cfe8dc';
-      g.fill();
-      g.strokeStyle = '#2a7f5f';
-      g.lineWidth = 2;
-      g.stroke();
-      continue;
-    }
     if (lone) {
       if (!other.length) {
         g.fillStyle = '#fff';
@@ -179,7 +221,7 @@ function sketchTo(id, repeats) {
     if (!ring && other.length && !v) continue;
     g.fillStyle = ring ? css(here ? COLOUR[ring] : mix(COLOUR[ring], [228, 231, 235], 0.55)) : here ? '#d5d9df' : '#cbd0d6';
     g.fill();
-    if (ring && here && !stale && ring !== own(repeats ? column(p) : p.join())?.el) {
+    if (ring && here && !stale && ring !== realEl(own(repeats ? column(p) : p.join()))) {
       g.beginPath();
       g.arc(x, y, 0.12 * dotted, 0, 7);
       g.fillStyle = '#fff';
@@ -206,7 +248,7 @@ function sketchTo(id, repeats) {
     g.textAlign = 'start';
     g.textBaseline = 'alphabetic';
   }
-  if (sys) {
+  if (sys && (stale || !isSteps() || fiberInside(0))) {
     // neutral fiber of the last computed ring: a line across the outward direction
     const u = sys.F.u,
       d = sys.cx - sys.dR,
@@ -216,13 +258,17 @@ function sketchTo(id, repeats) {
     g.strokeStyle = '#0b4f8a';
     g.lineWidth = 1.5;
     g.beginPath();
-    for (const q of [-150, 150])
-      g[q < 0 ? 'moveTo' : 'lineTo'](w / 2 + (c[0] + q * t[0] - pan[0]) * z, h / 2 - (c[1] + q * t[1] - pan[1]) * z);
+    // In stripe mode the lines run from border to border. The repeats show them all the way.
+    const P = part && !repeats ? Math.hypot(...part.step) * M.U : 0,
+      side = part && dot(unit(part.step), RIGHT) * t[0] + dot(unit(part.step), UP) * t[1] < 0 ? -1 : 1,
+      ends = P ? [part.start * P - 0.3, (part.start + part.width) * P - 0.3].map(v => v * side) : [-150, 150];
+    for (const [i, q] of ends.entries())
+      g[i ? 'lineTo' : 'moveTo'](w / 2 + (c[0] + q * t[0] - pan[0]) * z, h / 2 - (c[1] + q * t[1] - pan[1]) * z);
     g.stroke();
     g.setLineDash([]);
   }
   for (const s of lattices())
-    drawBorder(g, s, (r, q) => {
+    drawBorder(g, s, !repeats, (r, q) => {
       const t = unit(part.step),
         o = unit(M.OUT[outward]);
       return [w / 2 + (r * dot(t, RIGHT) + q * dot(o, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(o, UP) - pan[1]) * z];
@@ -234,7 +280,40 @@ function sketchTo(id, repeats) {
     g.moveTo(...p);
     g.lineTo(...q);
     g.stroke();
-  } // stripe borders on top of everything
+  } // stripe borders on top of the drawing
+  // Every lattice has its number at the border: 0 for the primary one, positive outward, negative inward. A dot marks the chosen line.
+  if (lattices().length && !repeats) {
+    const o = unit(M.OUT[outward]),
+      t = unit(part.step),
+      r = part.start * Math.hypot(...part.step) * M.U - 0.3,
+      at = q => [w / 2 + (r * dot(t, RIGHT) + q * dot(o, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(o, UP) - pan[1]) * z];
+    g.font = '15px Literata,serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const i of [0, ...lattices().map(q => q.index)]) {
+      const [low, top] = edgesOf(i),
+        [x, y] = at(Number.isFinite(low) && Number.isFinite(top) ? (low + top) / 2 : Number.isFinite(low) ? low + 26 / z : top - 26 / z);
+      g.beginPath();
+      g.arc(x, y, 12, 0, 7);
+      const on = i === ($('mixed').hidden ? 0 : active);
+      g.fillStyle = on ? '#0b4f8a' : '#fff';
+      g.fill();
+      g.strokeStyle = '#0b4f8a';
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.fillStyle = on ? '#fff' : '#0b4f8a';
+      g.fillText(numbered(i), x, y + 1);
+    }
+    const chosen = lattices().find(q => q.index == $('lineAt').value);
+    if (chosen && lattices().length > 1) {
+      g.beginPath();
+      g.arc(...at(heightOf(chosen)), 6, 0, 7);
+      g.fillStyle = '#0b4f8a';
+      g.fill();
+    }
+    g.textAlign = 'start';
+    g.textBaseline = 'alphabetic';
+  }
   g.restore();
   if (mouse && mouse[2] === id && mode() !== 'hand') {
     g.strokeStyle = rubbing ? '#d7191e' : '#0b4f8a';
@@ -283,6 +362,14 @@ function stroke(a, b) {
       if (Math.hypot(x - near[0], y - near[1]) < 0.01) put(f);
     }
 }
+// The drawing place closest to a point of the picture.
+function placeUnder([x, y, id]) {
+  const { clientWidth: w, clientHeight: h } = $(id),
+    z = (Math.min(w, h) / 2 - 46) / view,
+    [a, b] = [(x - w / 2) / z + pan[0], (h / 2 - y) / z + pan[1]].map(v => v / M.U),
+    far = p => Math.hypot(p.g[0] - a, p.g[1] - b);
+  return FIELD.reduce((best, p) => (far(p) < far(best) ? p : best));
+}
 const perPixel = () => {
   const c = $('sketch');
   return view / (Math.min(c.clientWidth, c.clientHeight) / 2 - 46);
@@ -292,46 +379,307 @@ function zoomSketch(f, at) {
   const c = $('sketch'),
     old = perPixel(),
     d = at ? [at[0] - c.clientWidth / 2, c.clientHeight / 2 - at[1]] : [0, 0];
-  view = Math.max(4, Math.min(45 * size(), view * f));
+  view = Math.max(4, Math.min(180 * size(), view * f));
   const k = perPixel();
   movePan(d[0] * (old - k), d[1] * (old - k));
 }
 const movePan = (x, y) => {
-  pan = [pan[0] + x, pan[1] + y].map(v => Math.max(-40, Math.min(40, v)));
+  pan = [pan[0] + x, pan[1] + y].map(v => Math.max(-150, Math.min(150, v)));
   sketchSoon();
 };
 /* Two lattices (step dislocations). Beyond the transition line sits a second lattice with `lost` slices per tooth less (inward) or more (outward) and the same number of
    teeth, so its neutral fiber has the radius R · ratio. In the sketch angles are drawn as lengths. The second lattice therefore appears scaled by f = 1 / ratio about the
    point where the line meets the middle of the stripe. There both are one crystal. The line stays where it is until it is moved with its buttons. */
-const slicesLost = () => ($('side').value === 'out' ? -1 : 1) * +$('lost').value,
-  heightOf = s => (s.y / Math.hypot(...M.OUT[outward])) * M.U;
-// Slanted teeth: whole repeats by which the second lattice shifts along the rod per tooth, and the exact value that would fit without skew. More than 3 is not possible here.
-const stacked = () => +$('stack').value,
-  alongExact = (s, i = 1) =>
-    M.alongFor((s.width - i * slicesLost()) / s.width, wanted.steps || 0, M.turns(M.OUT[outward], s.vec, +$('starts').value)),
-  alongNow = (s, i) => Math.max(-3, Math.min(3, Math.round(alongExact(s, i)))) || 0;
-const heights = () => [...new Set(FIELD.map(p => dot(p, M.OUT[outward])))].sort((a, b) => a - b);
+/* Crystal slices lost per tooth across each line, counted going inward. lostTo(i): how many lattice i has less than the first one, negative if it has more. */
+const lostTo = (i, l = lines) => {
+    const list = l.lost[i < 0 ? 'in' : 'out'].slice(0, Math.abs(i)),
+      sum = list.reduce((a, b) => a + b, 0);
+    return i < 0 ? sum : -sum;
+  },
+  // Real heights in Å: beyond a line the atom layers are as far apart as in the crystal there.
+  heightOf = s => s.base * M.U,
+  heightAt = p => M.tall(p, part?.vec ? M.layer(p, part.vec) : null, M.OUT[outward]) * M.U,
+  // The crystal of a lattice, how large its cell is compared with that of the first one, and how long its neutral fiber is per tooth.
+  crystalOf = (i, l = lines) => (i && l?.mats?.[i < 0 ? 'in' : 'out'][Math.abs(i) - 1]) || mat,
+  sizeOf = i => M.MATERIALS[crystalOf(i)].a / M.MATERIALS[mat].a,
+  fiberShare = (i, w = +$('width').value) => ((w - lostTo(i)) / w) * sizeOf(i);
+// Slanted teeth: whole slices by which lattice i shifts along the rod per tooth, and the exact value that would fit without skew.
+const alongExact = (s, i) =>
+    M.alongFor((s.width - lostTo(i)) / s.width, wanted.steps || 0, M.turns(M.OUT[outward], s.vec, +$('starts').value)),
+  alongNow = (s, i) => Math.max(1 - M.REACH, Math.min(M.REACH - 1, Math.round(alongExact(s, i)))) || 0,
+  steepness = w => Math.max(0, ...[-lines.want.in, lines.want.out].map(i => Math.abs(1 - ((w - lostTo(i)) / w) ** 2)));
+// The narrowest stripe whose innermost lattice still has two slices per tooth, or three with several lattices.
+const narrowest = () => (lines?.want.in || 0) + ((lines?.want.in || 0) > 1 ? 3 : 2);
+let levels = null; // heights of all atom layers, kept for the present field and direction
+const heights = () => {
+  if (levels?.of !== FIELD || levels.out !== M.OUT[outward])
+    levels = { of: FIELD, out: M.OUT[outward], l: [...new Set(FIELD.map(p => dot(p, M.OUT[outward])))].sort((a, b) => a - b) };
+  return levels.l;
+};
+const SIDES = { in: -1, out: 1 },
+  linesOf = (l = lines) => [
+    ...l.in.slice(0, l.want.in).map((line, k) => ({ index: -k - 1, line })),
+    ...l.out.slice(0, l.want.out).map((line, k) => ({ index: k + 1, line }))
+  ];
+// Bonds cross a line where the slices are less than a quarter apart.
 function second(s) {
-  // bonds cross the line where the slices are less than a quarter apart
   const out = M.OUT[outward],
-    way = $('side').value === 'out' ? 1 : -1;
-  if (s.width - slicesLost() < 2) $('lost').value = 1;
-  const m = slicesLost(),
-    w = s.width;
-  while (stacked() > 2 && w - m * (stacked() - 1) < 3) $('stack').value = stacked() - 1; // the innermost ring keeps three slices per tooth
-  // Every further line lies one ring distance beyond the last one.
-  const far = ((radius() * Math.abs(m)) / w) * Math.hypot(...out),
-    more = Array.from({ length: stacked() - 2 }, (_, i) => ({
-      line: nearestGap(border + way * (i + 1) * far),
-      lost: (i + 2) * m,
-      along: alongNow(s, i + 2)
-    }));
-  M.withSecond(s.vec, s.step, out, { line: border, side: way, lost: m, reach: w / 4 / Math.abs(m), along: alongNow(s, 1), more });
-  for (let q = s.vec.second, y = border, last = null; q; last = q, q = q.next) {
-    q.f = 1 / q.ratio;
-    if (last) y += last.f * (q.line - last.line);
-    q.y = y;
-  } // y: height of the line in the sketch
+    all = linesOf();
+  growField(Math.min(FARTHEST, ((Math.max(0, ...all.map(l => Math.abs(l.line))) / Math.hypot(...out)) * M.U) / size() + 25));
+  M.withSecond(
+    s.vec,
+    s.step,
+    out,
+    all.map(l => ({ ...l, lost: lostTo(l.index), along: alongNow(s, l.index), mat: crystalOf(l.index) }))
+  );
+  for (let q = s.vec.second; q; q = q.next) q.f = 1 / q.ratio;
+}
+// Places lines that have no place yet: the first one where it is balanced, every further one a ring distance beyond the last. list: what is drawn in the stripe.
+// main: height of the neutral fiber of the first lattice, if it is known.
+function placeLines(list, main = null, spread = 1) {
+  lines ??= { in: [], out: [], want: { in: 1, out: 0 } };
+  lines.lost ??= { in: [], out: [] };
+  const w = Math.max(+$('width').value, narrowest()),
+    least = lines.want.in > 1 ? 3 : 2,
+    { lost, want } = lines;
+  $('width').value = w;
+  for (const side of ['in', 'out'])
+    for (let k = 0; k < want[side]; k++)
+      lost[side][k] ??= [lost[side][k - 1], lost.in[0], lost.out[0], +$('lost').value].find(v => v > 0) || 1;
+  while (w - lostTo(-want.in) < least) {
+    const k = lost.in.slice(0, want.in).findLastIndex(v => v > 1);
+    if (k < 0) break;
+    lost.in[k]--;
+  }
+  const high = Math.hypot(...M.OUT[outward]),
+    step = M.U / size() / high,
+    R = radius() * M.U,
+    near = main !== null && planesOf(sites, hidden, shownBy || lines);
+  for (const [side, way] of Object.entries(SIDES)) {
+    // Real heights: of the last fiber and of the last line. Then the way back to the numbers in which the lines are kept.
+    let fiber = main,
+      last = null,
+      base = 0;
+    for (let k = 0; k < want[side]; k++) {
+      const l = lines[side],
+        i = way * k,
+        [mine, next] = [fiberShare(i, w), fiberShare(i + way, w)],
+        gap = way * (next - mine) * R * spread, // from one neutral fiber to the next, negative if they are the wrong way round
+        cell = M.U * sizeOf(i),
+        number = v => (last ?? 0) + ((v - base) / cell) * high;
+      let aim =
+        fiber !== null
+          ? number(fiber + (way * gap * mine) / (mine + next))
+          : k
+            ? number(base + (way * (gap + way * (mine - fiberShare(i - way, w)) * R * spread)) / 2)
+            : null;
+      if (fiber !== null) fiber += way * gap;
+      const beside = last ?? (way > 0 ? lines.in[0] : lines.out[0]) ?? null,
+        done = () => {
+          base += ((l[k] - (last ?? 0)) / high) * cell;
+          last = l[k];
+        };
+      if (Number.isFinite(l[k]) && (beside === null || (l[k] - beside) * way > 0)) {
+        done();
+        continue;
+      }
+      const drawn = middle(list);
+      growField(Math.min(FARTHEST, Math.abs(aim ?? (drawn / M.U) * high) * step + Math.abs(gap) / size() + 25));
+      let v = aim === null ? ideal(drawn, way) : near ? clearGap(aim, way * k, way * (k + 1), near) : nearestGap(aim);
+      if (beside !== null && (v - beside) * way <= 0) v = beyond(beside, way);
+      // The next line keeps its place.
+      const following = k + 1 < want[side] ? l[k + 1] : NaN;
+      if ((following - v) * way <= 0) v = beyond(following, -way);
+      l[k] = v;
+      done();
+    }
+  }
+}
+let shownBy = null; // the lines through which the sketch is seen while new ones are placed
+// All that is drawn for each lattice, shown or hidden.
+function planesOf(sites, rest, l) {
+  const all = {};
+  const put = (i, v) => (all[i] ??= []).push(v.p);
+  for (const [i, m] of Object.entries(rest || {})) for (const v of m.values()) put(i, v);
+  for (const v of sites.values()) put(bandOf(v.p, l), v);
+  return all;
+}
+// Is the atom layer at height y of a lattice filled around the ring?
+function isWall(list, y, i) {
+  const vec = periodOf(i),
+    count = l => l.reduce((n, p) => n + (dot(p, M.OUT[outward]) === y && M.homeIn(p, vec).l === 0), 0);
+  return count(list || []) > 0.7 * count(FIELD);
+}
+// The gap closest to a height that does not cut through the wall of one of the two lattices i and j. If there is none nearby, simply the closest one.
+function clearGap(aim, i, j, planes) {
+  const l = heights(),
+    first = nearestGap(aim),
+    at = l.findIndex(v => v > first);
+  for (let d = 0; d < 6; d++)
+    for (const k of [at + d, at - d])
+      if (k > 0 && k < l.length && [i, j].every(q => !(isWall(planes[q], l[k], q) && isWall(planes[q], l[k - 1], q))))
+        return (l[k] + l[k - 1]) / 2;
+  return first;
+}
+function fillRests() {
+  hidden ??= restOf(sites);
+  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) t.hidden ??= restOf(t.sites);
+}
+// The next gap between atom layers.
+function beyond(line, way) {
+  const l = heights(),
+    i = l.findIndex(v => v > line),
+    k = Math.max(1, Math.min(l.length - 1, i + way));
+  return (l[k] + l[k - 1]) / 2;
+}
+// Which lattice a height belongs to.
+function bandOf(p, l) {
+  const y = dot(p, M.OUT[outward]);
+  let own = 0;
+  for (const { index, line } of linesOf(l)) if ((y - line) * index > 0) own = index;
+  return own;
+}
+const eachHidden = (h, f) => h && Object.fromEntries(Object.entries(h).map(([i, m]) => [i, f(m, +i)])),
+  periodOf = i => lattices().find(q => q.index === i)?.vec || part.vec;
+// A drawing that was made as one: every lattice also gets what lies beyond its lines, up to the next wall. So lines can move, and no ring appears twice.
+function restOf(sites) {
+  const h = {},
+    all = linesOf(),
+    y = p => dot(p, M.OUT[outward]),
+    list = [...sites.values()].map(v => v.p),
+    full = new Map(),
+    levels = [...new Set(list.map(y))].sort((a, b) => a - b);
+  const count = (l, into) => {
+    for (const p of l) if (levels.includes(y(p)) && inStripe(p)) into.set(y(p), (into.get(y(p)) || 0) + 1);
+    return into;
+  };
+  count(FIELD, full);
+  const drawn = count(list, new Map()),
+    walls = levels.filter(v => drawn.get(v) > 0.7 * full.get(v));
+  for (const i of [0, ...all.map(l => l.index)]) {
+    const at = n => all.find(l => l.index === n)?.line,
+      top = i < 0 ? at(i) : at(i + 1),
+      low = i > 0 ? at(i) : at(i - 1),
+      high = Math.min(Infinity, ...walls.filter(v => v > top)),
+      deep = Math.max(-Infinity, ...walls.filter(v => v < low));
+    h[i] = new Map([...sites].filter(([, v]) => bandOf(v.p, lines) !== i && y(v.p) < high && y(v.p) > deep).map(([k, v]) => [k, { ...v }]));
+  }
+  return h;
+}
+// The same sketches seen through other lines. Returns what shows and what is hidden. d: the lattice that becomes the first one.
+function reveal(sites, rest, before, after, d = 0) {
+  const shown = new Map(),
+    h = {},
+    put = (i, k, v) => (bandOf(v.p, after) === i ? shown : (h[i] ??= new Map())).set(k, v);
+  for (const [i, m] of Object.entries(rest || {})) for (const [k, v] of m) put(i - d, k, v);
+  for (const [k, v] of sites) put(bandOf(v.p, before) - d, k, v);
+  return { sites: shown, hidden: h };
+}
+/* The first lattice is number 0, the primary one: drawn unstretched, its teeth meet edge to edge, and stripe width and crystal slices per turn count in it.
+   Another one takes its place when the user chooses so (keep), or when the first one was removed from the outside (d < 0) or the inside (d > 0).
+   Teeth, slant and all lines stay. With slanted teeth the ring size changes a little, because it follows the primary lattice. `first` counts these moves for undo. */
+let first = 0;
+const basis = () => ({ mat, first, start, width: $('width').value, steps: wanted.steps });
+function rebase(d, keep) {
+  const next = lattices().find(q => q.index === d),
+    lost = lostTo(d),
+    [near, far] = d < 0 ? ['in', 'out'] : ['out', 'in'];
+  const crystals = { in: lines.in.map((_, k) => crystalOf(-k - 1)), out: lines.out.map((_, k) => crystalOf(k + 1)) },
+    was = mat;
+  wanted = { ...wanted, steps: Math.max(0, (wanted.steps || 0) + M.turns(M.OUT[outward], part.vec, +$('starts').value) * next.along) };
+  $('width').max = Math.max(24, part.width - lost);
+  $('width').value = part.width - lost;
+  start += lost / 2; // the middle of the stripe stays where it is
+  let passed = was;
+  for (let n = 0; n < Math.abs(d); n++) {
+    lines[far] = [lines[near].shift(), ...lines[far]];
+    lines.lost[far] = [lines.lost[near].shift(), ...lines.lost[far]];
+    crystals[far] = [n ? passed : was, ...crystals[far]];
+    passed = crystals[near].shift();
+    lines.want[near]--;
+    if (keep) lines.want[far]++;
+  }
+  first += d;
+  if (passed !== mat) setMaterial(passed);
+  lines.mats = crystals;
+}
+// Another crystal for the first lattice only. The others keep theirs.
+function setPrimary(to, was) {
+  lines = copyLines(lines);
+  for (const side of ['in', 'out']) lines.mats[side] = lines[side].map((_, k) => crystalOf(SIDES[side] * (k + 1)));
+  setMaterial(to);
+  convert(was);
+  update();
+}
+function makePrimary(d) {
+  if (!d) return;
+  refit = true;
+  moveLines(() => {}, { d, keep: true });
+}
+const copyLines = l => ({
+  in: [...l.in],
+  out: [...l.out],
+  want: { ...l.want },
+  lost: { in: [...(l.lost?.in || [])], out: [...(l.lost?.out || [])] },
+  mats: { in: [...(l.mats?.in || [])], out: [...(l.mats?.out || [])] }
+});
+// Height of the neutral fiber of the first lattice for the present drawing and lines, and how far apart the fibers lie.
+function fiberNow() {
+  const { list, vec } = sort(),
+    s =
+      list.length &&
+      M.makeSystem({
+        rod: list,
+        vec,
+        out: M.OUT[outward],
+        repeats: wanted.steps || 0,
+        starts: +$('starts').value,
+        patch: 'none',
+        clash: 2
+      });
+  if (!s) return null;
+  const all = M.fibers(s);
+  return { main: all[0]?.height ?? s.cx - s.dR, spread: spreadOf(all, s.R0) };
+}
+// Puts the chosen line where it is balanced and leaves all others alone. It then shows other atoms, which moves the fibers a little, so this repeats until it rests.
+function balanceLine() {
+  const i = +$('lineAt').value,
+    side = i < 0 ? 'in' : 'out',
+    k = Math.abs(i) - 1;
+  for (let n = 0; n < 8; n++) {
+    const was = lines[side][k];
+    moveLines(l => (l[side][k] = NaN), { fiber: fiberNow(), again: n > 0 });
+    if (lines[side][k] === was) break;
+  }
+}
+// Every change of the lines goes through here, so that nothing drawn gets lost.
+function moveLines(
+  change,
+  {
+    d = 0,
+    keep = false,
+    fiber = sys && !stale && sys.nested ? { main: fiberAt(0), spread: spreadOf(fibers.all) } : null,
+    again = false
+  } = {}
+) {
+  if (!isSteps() || !part) return;
+  if (!again) remember();
+  const before = lines;
+  lines = copyLines(before);
+  if (d) rebase(d, keep);
+  change(lines);
+  shownBy = d ? null : before;
+  // After the first lattice changed, the fiber of the next one counts.
+  if (d) fiber = null;
+  placeLines(
+    [...sites.values()].map(v => v.p).filter(p => inStripe(p) && bandOf(p, before) === d),
+    fiber?.main,
+    fiber?.spread
+  );
+  shownBy = null;
+  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, reveal(t.sites, t.hidden, before, lines, d));
+  ({ sites, hidden } = reveal(sites, hidden, before, lines, d));
+  update();
 }
 // The gap between atom layers where the inner lattice is stretched as much as the outer one is squeezed. main: height of the neutral fiber of the first lattice.
 const nearestGap = v => {
@@ -350,14 +698,62 @@ const radius = () =>
   ) /
   2 /
   Math.PI; // of the first neutral fiber, in quarters of the cell
-const ideal = main => {
+// Where the line is balanced between the first lattice, with its neutral fiber at height main, and the next one inward (way -1) or outward (1).
+const ideal = (main, way) => {
   const w = +$('width').value,
-    m = Math.min(slicesLost(), w - 2),
-    R = radius();
-  return nearestGap((main / M.U - (R * m) / (2 * w - m)) * Math.hypot(...M.OUT[outward]));
+    share = fiberShare(way, w);
+  return nearestGap((main / M.U - (radius() * (1 - share)) / (1 + share)) * Math.hypot(...M.OUT[outward]));
 };
-const balance = list => ideal(list.length ? (list.reduce((t, p) => t + dot(p, unit(M.OUT[outward])), 0) / list.length) * M.U : 0);
+const middle = list => (list.length ? (list.reduce((t, p) => t + dot(p, unit(M.OUT[outward])), 0) / list.length) * M.U : 0);
 let placedFor = '';
+let reaches = {},
+  fibers = {};
+// The band of a lattice between its lines, and the height of its neutral fiber.
+const edgesOf = i => {
+    const line = n => lattices().find(q => q.index === n),
+      [top, low] = [line(i < 0 ? i : i + 1), line(i > 0 ? i : i - 1)];
+    return [low ? heightOf(low) : -Infinity, top ? heightOf(top) : Infinity];
+  },
+  // Of an empty lattice: where it would be next to the others.
+  fiberAt = i => {
+    if (fibers.of !== sys) fibers = { of: sys, all: M.fibers(sys.block ? profile : sys) }; // a part with ends: as if it were endless
+    return fibers.all[i]?.height ?? (fibers.all[0]?.height ?? sys.cx - sys.dR) - sys.R0 * (1 - shareOf(i)) * spreadOf(fibers.all);
+  },
+  // With slanted teeth the fibers lie further apart than the slices per tooth alone tell.
+  spreadOf = (all, R = sys.R0) => {
+    const [a, b] = [Math.min(...Object.keys(all)), Math.max(...Object.keys(all))],
+      apart = shareOf(b) - shareOf(a);
+    return Math.abs(apart) > 1e-3 ? Math.max(0.8, Math.min(1.8, (all[b].height - all[a].height) / (R * apart))) : 1;
+  },
+  shareOf = i => {
+    const q = lattices().find(q => q.index === i);
+    return q ? q.ratio * q.size : 1;
+  },
+  // From the lowest to the highest atom of a lattice, kept for the present ring.
+  reachIn = i => {
+    if (reaches.of !== sys) {
+      reaches = { of: sys };
+      for (const a of sys.atoms)
+        if (a.p) {
+          const o = (reaches[M.layer(a.p, part?.vec)?.index || 0] ??= [Infinity, -Infinity]),
+            h = heightAt(a.p);
+          o[0] = Math.min(o[0], h);
+          o[1] = Math.max(o[1], h);
+        }
+    }
+    return reaches[i];
+  },
+  // A fiber outside its band or beyond the last atom is only where it would be if the crystal went on. There is no material, so it is not shown.
+  // 0: inside, -1: too far in, so the whole lattice is stretched, 1: too far out, so all of it is compressed.
+  fiberOff = i => {
+    const [low, top] = edgesOf(i),
+      [first, last] = reachIn(i) || [Infinity, -Infinity],
+      h = fiberAt(i);
+    return h < Math.max(low, first) ? -1 : h > Math.min(top, last) ? 1 : 0;
+  },
+  fiberInside = i => !fiberOff(i),
+  numbered = i => (i > 0 ? '+' : i < 0 ? '−' : '') + Math.abs(i),
+  lineName = i => (i < 0 ? `${numbered(i + 1)} and ${numbered(i)}` : `${numbered(i)} and ${numbered(i - 1)}`);
 const lattices = () => {
   const l = [];
   for (let q = part?.vec.second; q; q = q.next) l.push(q);
@@ -367,25 +763,29 @@ function place() {
   // where every site is drawn, and which lattice it belongs to (null for the first)
   const s = part?.vec.second,
     all = lattices(),
-    key = s ? [dir, outward, s.mid, s.side, ...all.map(q => [q.line, q.f])].join() : dir;
+    key = s ? [dir, outward, s.mid, ...all.map(q => [q.index, q.line, q.f, q.base, q.size])].join() : dir;
   if (key === placedFor) return;
   placedFor = key;
-  const o = M.OUT[outward],
-    at = (q, y) => flat([0, 1, 2].map(i => s.step[i] * s.mid + (o[i] * y) / dot(o, o))).map(v => v / M.U);
-  for (const q of all) {
-    q.from = at(q, q.line);
-    q.to = at(q, q.y);
-  }
+  // Along the ring every lattice is stretched so that all teeth are equally wide. Heights are those of its own crystal.
+  const t = s && flat(unit(s.step)).map(v => v / M.U),
+    o = s && flat(unit(M.OUT[outward])).map(v => v / M.U),
+    mid = s && flat(s.step.map(v => v * s.mid)).reduce((d, v, i) => d + (v / M.U) * t[i], 0);
   for (const p of [...FIELD, ...LINKS.flat()]) {
     const q = (p.two = s ? M.layer(p, part.vec) : null);
-    p.g = q ? p.f.map((v, i) => q.to[i] + q.f * (v - q.from[i])) : p.f;
+    if (!q) p.g = p.f;
+    else {
+      const more = (q.f - 1) * (p.f[0] * t[0] + p.f[1] * t[1] - mid);
+      const rise = M.tall(p, q) - (p.f[0] * o[0] + p.f[1] * o[1]);
+      p.g = p.f.map((v, i) => v + more * t[i] + rise * o[i]);
+    }
   }
 }
+const ownIn = p => (p.two ? M.inFirst('C', p.two) : 'C'), // the crystal's own atom there, in the letters of the first one
+  longBond = (p, q) => M.BOND[[ownIn(p), ownIn(q)].sort().join('')].r;
 // Bonds across the line, repeated with every tooth. Red: stretched or squeezed by 10 % or more in the bent ring before any atom moves.
 function between(g, X, look, z, dotted, repeats) {
   const s = part.vec.second,
     t = unit(part.step),
-    u = unit(M.OUT[outward]),
     x = unit(M.AXIS),
     W = Math.hypot(...part.vec) * M.U * z,
     mid = s.mid * Math.hypot(...part.step) * M.U,
@@ -393,7 +793,7 @@ function between(g, X, look, z, dotted, repeats) {
   const spot = p => {
     const R = sys.R0 * (p.two ? p.two.ratio : 1),
       a = (dot(p, t) * M.U - mid) / R,
-      d = sys.R0 + dot(p, u) * M.U - main;
+      d = sys.R0 + heightAt(p) - main;
     return [d * Math.sin(a), d * Math.cos(a), dot(p, x) * M.U];
   };
   for (const [p, q] of LINKS)
@@ -402,7 +802,7 @@ function between(g, X, look, z, dotted, repeats) {
       if (!n || !inStripe(p.q)) continue;
       const both = look(p).ring && look({ q: M.reduce(q).q, k: M.reduce(q).q.join() }).ring;
       const a = both && main !== null && spot(p).map((v, i) => v - spot(q)[i]),
-        e = a ? Math.abs(Math.hypot(...a) / M.BOND.CC.r - 1) : 0;
+        e = a ? Math.abs(Math.hypot(...a) / longBond(p, q) - 1) : 0;
       g.strokeStyle = both ? css(mix([75, 82, 96], RED, Math.min(1, e / 0.1))) : '#e3e6ea';
       g.lineWidth = both ? Math.max(2, 0.16 * dotted) : Math.min(1.5, 0.08 * dotted);
       for (let k = repeats ? -5 : 0; k <= (repeats ? 5 : 0); k++) {
@@ -416,21 +816,22 @@ function between(g, X, look, z, dotted, repeats) {
     }
 }
 // The transition line: green where the slices of both lattices line up, red where they are half a slice off or more. Dashed: neutral fiber of the second lattice.
-function drawBorder(g, s, at) {
+function drawBorder(g, s, short, at) {
   const P = Math.hypot(...part.step) * M.U,
     W = P * s.w,
     mid = s.mid * P,
     y = heightOf(s),
-    far = 150,
-    own = s.lost - (s.index > 1 ? lattices()[s.index - 2].lost : 0);
-  if (sys && !stale) {
-    const v = y + s.f * (sys.cx - sys.dR - sys.R0 * (1 - s.ratio) - (s.line / Math.hypot(...M.OUT[outward])) * M.U);
+    far = short ? W / 2 : 150,
+    edge = short ? -0.3 : 0, // the borders lie just beside the atoms
+    own = s.lost - (s.before?.lost || 0);
+  if (sys && !stale && fiberInside(s.index)) {
+    const v = fiberAt(s.index);
     g.setLineDash([6, 5]);
     g.strokeStyle = '#0b4f8a';
     g.lineWidth = 1.5;
     g.beginPath();
-    g.moveTo(...at(-far, v));
-    g.lineTo(...at(far, v));
+    g.moveTo(...at((short ? mid : 0) - far + edge, v));
+    g.lineTo(...at((short ? mid : 0) + far + edge, v));
     g.stroke();
     g.setLineDash([]);
   }
@@ -440,10 +841,19 @@ function drawBorder(g, s, at) {
       off = Math.min(1, 2 * Math.abs((own * o) / W));
     g.strokeStyle = css(off < 0.5 ? mix(GREEN, YELLOW, off * 2) : mix(YELLOW, RED, off * 2 - 1));
     g.beginPath();
-    g.moveTo(...at(mid + r, y));
-    g.lineTo(...at(mid + r + 0.55, y));
+    g.moveTo(...at(mid + r + edge, y));
+    g.lineTo(...at(mid + Math.min(far, r + 0.55) + edge, y));
     g.stroke();
   }
+}
+// Crystals that share the length of the part, but not the length of their slices.
+function farApart(crystals) {
+  const cells = crystals.map(c => M.MATERIALS[c].a),
+    [a, b] = [Math.min(...cells), Math.max(...cells)],
+    name = c => CRYSTAL[crystals[cells.indexOf(c)]];
+  return b / a < 1.1
+    ? ''
+    : ` <b class="bad">Design limit:</b> along the extrusion a crystal slice of ${name(b)} is ${Math.round((b / a - 1) * 100)} % longer than one of ${name(a)}. Bonds across the line only bear this in very thin gears with straight teeth. ${tiers ? '' : 'Choose "the finite whole length of a single tooth" at the extrusion length to compute one, because an endless part is strained everywhere.'}`;
 }
 const listed = l => l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
 function stepText() {
@@ -452,24 +862,116 @@ function stepText() {
   if (!isSteps()) return;
   if (!s || !sys) {
     out.textContent = '';
+    $('fiberBox').hidden = true;
     return;
   }
+  $('fiberBox').hidden = false;
   const R = sys.R0,
-    D = Math.abs(R * (1 - s.ratio)),
-    best = ideal(sys.cx - sys.dR),
-    off = ((best - s.line) / Math.hypot(...M.OUT[outward])) * M.U,
+    all = [...lattices(), { index: 0, lost: 0, ratio: 1 }].sort((a, b) => b.index - a.index),
+    out3 = unit(M.OUT[outward]),
     gap = M.nearest(sys, rel.X),
-    name = e => (e === 'H' ? 'H' : names[e]);
-  const skew = (((Math.abs(alongExact(part) - s.along) * Math.hypot(...M.AXIS)) / Math.hypot(...s.vec.across)) * 180) / Math.PI;
+    name = e => (e === 'H' ? 'H' : names[e]),
+    shifts = lattices().map(q => Math.abs(q.along)),
+    skew = Math.max(
+      ...lattices().map(
+        q => (((Math.abs(alongExact(part, q.index) - q.along) * Math.hypot(...M.AXIS)) / Math.hypot(...q.vec.across)) * 180) / Math.PI
+      )
+    );
+  // Where the fiber of each lattice is, where it would be without the others, and between which lines the lattice sits.
+  const rows = all.map(q => {
+      const own = sys.atoms.filter(a => a.p && (M.layer(a.p, part.vec)?.index || 0) === q.index),
+        fiber = fiberAt(q.index);
+      return {
+        i: q.index,
+        n: s.w - q.lost,
+        crystal: crystalOf(q.index),
+        d: (R + fiber - sys.cx + sys.dR) / 5,
+        way: fiberOff(q.index) < 0 ? 'stretched' : 'compressed',
+        moved: own.length ? (fibers.all[q.index]?.moved ?? 0) : null
+      };
+    }),
+    mixed = rows.some(v => v.crystal !== mat),
+    away = rows.filter(v => v.moved !== null && !fiberInside(v.i)),
+    signed = v => (Math.abs(v) < 0.05 ? '' : v < 0 ? '−' : '+') + Math.abs(v).toFixed(1);
   out.innerHTML =
-    `<b>${listed([s.w, ...lattices().map(q => q.w - q.lost)])} slices per tooth.</b> The neutral fibers are ${D.toFixed(1)} Å apart, ⌀ ${listed([1, ...lattices().map(q => q.ratio)].map(q => ((R * q) / 5).toFixed(1)))} nm. At a balanced line, lattice that spans the whole tooth is strained by ${((100 * Math.abs(s.lost)) / (2 * s.w - s.lost)).toFixed(1)} %. ` +
+    `<b>${listed(rows.map(v => v.n))} crystal slices per tooth, from the outside in.</b>` +
+    farApart(rows.map(v => v.crystal)) +
+    away
+      .map(
+        v =>
+          ` <b class="bad">Bad design:</b> lattice ${numbered(v.i)} has no neutral fiber in its stripe, so all of it is ${v.way}. Move its lines or change the slices lost.`
+      )
+      .join('') +
+    (rows.some(v => v.moved === null)
+      ? ` Lattice ${numbered(rows.find(v => v.moved === null).i)} is empty. Draw a ring there and a pillar across the green part of the line.`
+      : gap || (sys.block && sys.pieces < 2)
+        ? ''
+        : ' The lattices are not connected. Draw a pillar across the green part of the line.');
+  $('fiberTable').innerHTML =
+    `<table><tr><th>Lattice</th>${mixed ? '<th>Crystal</th>' : ''}<th>Crystal slices</th><th>Fiber ⌀</th><th>Moved by mating</th></tr>${rows.map(v => `<tr><td>${numbered(v.i)}</td>${mixed ? `<td>${CRYSTAL[v.crystal]}</td>` : ''}<td>${v.n}</td><td>${v.d.toFixed(1)} nm</td><td>${v.moved === null ? '–' : signed(v.moved) + ' Å'}</td></tr>`).join('')}</table>` +
+    `<p>Alone, the fiber of a lattice runs through the middle of its atoms. Mated lattices keep a fixed distance between their fibers: ${mixed ? 'the difference in length of all their crystal slices around the ring / 2π' : 'teeth × slices lost × slice width / 2π'}, and more with slanted teeth. The stack then settles where all pulls cancel, and each fiber moves by the amount in the last column (+ is outward). Near 0 everywhere means that the lattices fit together. The sketch shows a fiber only inside the stripe of its lattice.</p>` +
     (sys.N
-      ? `The teeth are slanted, so the second lattice also shifts by ${Math.abs(s.along)} repeat${Math.abs(s.along) === 1 ? '' : 's'} along the rod per tooth. ${skew < 0.5 ? 'That fits well' : `It stays skewed by ${skew.toFixed(1)}°`}. `
+      ? `<p>The teeth are slanted, so the other lattice${shifts.length > 1 ? 's shift' : ' shifts'} by ${shifts.length > 1 ? listed(shifts) : shifts[0]} crystal slice${shifts.length === 1 && shifts[0] === 1 ? '' : 's'} along the rod per tooth. ${skew < 0.5 ? 'That fits well' : `What does not fit skews ${shifts.length > 1 ? 'them by up to' : 'it by'} ${skew.toFixed(1)}°`}.</p>`
       : '') +
-    (off ? `For balance the line would sit ${Math.abs(off).toFixed(1)} Å further ${off > 0 ? 'out' : 'in'}. ` : '') +
-    (gap
-      ? `Closest atoms of different rings after relaxing: ${gap.d.toFixed(1)} Å, ${name(gap.a)} and ${name(gap.b)}.`
-      : 'A lattice is empty or not connected. Draw a pillar across the green part of the line.');
+    (gap ? `<p>Closest atoms of different rings after relaxing: ${gap.d.toFixed(1)} Å, ${name(gap.a)} and ${name(gap.b)}.</p>` : '');
+}
+function showLines() {
+  if (!isSteps()) return;
+  const all = linesOf().sort((a, b) => b.index - a.index),
+    now = $('lineAt').value;
+  $('lineAt').innerHTML = all.map(l => `<option value="${l.index}">${lineName(l.index)}</option>`).join('');
+  if (all.length) $('lineAt').value = all.some(l => l.index == now) ? now : all[0].index;
+  $('lineRow').hidden = !all.length;
+  // The primary lattice can be chosen as soon as there are several.
+  $('primaryRow').hidden = !all.length;
+  $('primaryName').textContent =
+    (sys?.block ? plan?.repeats : sys?.N) && Math.abs(+$('starts').value) > 1
+      ? 'One start long teeth meet edge to edge in the lattice with'
+      : 'Primary lattice, number 0';
+  $('primary').innerHTML = [...lattices(), { index: 0, lost: 0 }]
+    .sort((a, b) => b.index - a.index)
+    .map(q => `<option value="${q.index}">${part.width - q.lost} crystal slices per tooth (${numbered(q.index)})</option>`)
+    .join('');
+  $('primary').value = 0;
+  const chosen = +$('lineAt').value;
+  if (all.length) {
+    const now = lines.lost[chosen < 0 ? 'in' : 'out'][Math.abs(chosen) - 1],
+      differ = crystalOf(chosen) !== crystalOf(chosen - Math.sign(chosen));
+    // Without a loss or with a gain the fibers only come apart if the crystals differ.
+    $('lost').innerHTML = Array.from({ length: 19 }, (_, i) => 6 - i)
+      .filter(n => n > 0 || differ || n === now)
+      .map(n => `<option value="${n}">${n < 0 ? `−${-n} (gained)` : n}</option>`)
+      .reverse()
+      .join('');
+    $('lost').value = now;
+  }
+  showCrystals();
+  showElements();
+  $('crystals').innerHTML = [...all.map(l => l.index), 0]
+    .sort((a, b) => b - a)
+    .map(
+      i =>
+        `<label>${numbered(i)} <select data-crystal="${i}" aria-label="Crystal of lattice ${numbered(i)}">${Object.entries(CRYSTAL)
+          .map(
+            ([c, name]) => `<option value="${c}"${c === crystalOf(i) ? ' selected' : ''}>${name[0].toUpperCase() + name.slice(1)}</option>`
+          )
+          .join('')}</select></label>`
+    )
+    .join(' ');
+  $('lost').parentElement.hidden = !all.length;
+  const { want, lost } = lines,
+    inmost =
+      +$('width').value - lostTo(-want.in) - (lost.in[want.in] ?? ([lost.in[want.in - 1], lost.in[0], lost.out[0]].find(v => v > 0) || 1)),
+    narrow = inmost < 3,
+    full = all.length > 6;
+  document.querySelectorAll('[data-line]').forEach(b => {
+    b.disabled = b.dataset.more > 0 ? full || (b.dataset.line < 0 && narrow) : !all.length;
+  });
+  $('lineWhy').textContent = full
+    ? 'Eight lattices are the most.'
+    : narrow
+      ? `Inside there is no room for another line. The next lattice would have ${Math.max(0, inmost)} crystal slice${inmost === 1 ? '' : 's'} per tooth, and it needs three. Fewer lost slices or a wider stripe make room.`
+      : '';
 }
 function fitSketch() {
   // whole stripe, or everything drawn
@@ -486,6 +988,11 @@ function fitSketch() {
       P = Math.hypot(...part.step) * M.U;
     for (const k of [part.start, part.start + part.width]) box.push([k * P * dot(t, RIGHT), k * P * dot(t, UP)]);
   }
+  for (const s of lattices()) {
+    const o = unit(M.OUT[outward]),
+      y = heightOf(s) + s.side * 4 * size();
+    box.push([y * dot(o, RIGHT), y * dot(o, UP)]);
+  }
   if (!box.length)
     box = [
       [-7, 0],
@@ -493,12 +1000,13 @@ function fitSketch() {
     ];
   const [a, b] = [0, 1].map(i => [Math.min(...box.map(p => p[i])), Math.max(...box.map(p => p[i]))]);
   pan = [(a[0] + a[1]) / 2, (b[0] + b[1]) / 2];
-  view = Math.max(6, Math.min(45 * size(), Math.hypot(a[1] - a[0], b[1] - b[0]) / 2 + 2));
+  view = Math.max(6, Math.min(180 * size(), Math.hypot(a[1] - a[0], b[1] - b[0]) / 2 + 2));
   sketchSoon();
 }
 const TOOLS = ['pen', 'rub', 'flip', 'hand'],
   mode = () => TOOLS.find(i => $(i).getAttribute('aria-pressed') === 'true');
 let element = 'C',
+  active = 0, // the lattice whose crystal the element buttons show
   touched = new Set(); // flip changes each site once per stroke: empty or another element becomes the chosen one, the chosen one becomes empty
 const put = f => {
   if (part && mouse?.[2] === 'tiled') f = column(f).split(',').map(Number); // a repeat stands for its site in the stripe
@@ -507,6 +1015,7 @@ const put = f => {
     paint = () => {
       if (allowed(f, el)) sites.set(k, { p: f, el });
     };
+  if (!rubbing && !fitsActive(f)) return; // the other crystal has its own buttons
   if (rubbing) sites.delete(k);
   else if (mode() === 'pen') paint();
   else if (!touched.has(k)) {
@@ -515,6 +1024,9 @@ const put = f => {
     else paint();
   }
 };
+// Lattice of a place, and whether the element buttons are those of its crystal.
+const latticeAt = p => (part?.vec ? M.layer(p, part.vec)?.index || 0 : 0),
+  fitsActive = p => crystalOf(latticeAt(p)) === crystalOf(active);
 // O takes two bonds and N at most three. Other places are refused. Along [1 1 1] one atom of the pair may fit and the other not.
 function allowed(p, el) {
   const most = { C: 4, X: 4, Y: 4, N: 3, M: 3, V: 3, O: 2, Q: 2, W: 2 }[el],
@@ -526,7 +1038,9 @@ function allowed(p, el) {
       .map(q => M.reduce(q).q)
       .find(q => Math.hypot(...flat(q).map((v, i) => v - flat(p)[i])) < 0.01);
   if (!twin || links(twin) > most)
-    toast(`${names[el]} does not fit here. It takes ${most === 2 ? 'two' : 'at most three'} bonds, and this place has ${n}.`);
+    toast(
+      `${names[realEl({ p, el })]} does not fit here. It takes ${most === 2 ? 'two' : 'at most three'} bonds, and this place has ${n}.`
+    );
   return false;
 }
 let toasting = 0;
@@ -537,15 +1051,38 @@ function toast(text) {
   clearTimeout(toasting);
   toasting = setTimeout(() => (t.hidden = true), 3500);
 }
-const remember = () => {
-  past.push(new Map(sites));
+// A step to undo also knows where the lines were and what they hid.
+// others: also the drawings of the other layers, which only a change of crystal touches.
+const snapshot = others =>
+  Object.assign(new Map(sites), {
+    hold: { lines, hidden, base: basis(), others: others && tiers?.list.map(({ sites, hidden }) => ({ sites, hidden })) }
+  });
+const remember = others => {
+  past.push(snapshot(others));
   if (past.length > 100) past.shift();
   future = [];
 };
 const step = (from, to) => {
   if (from.length) {
-    to.push(new Map(sites));
+    to.push(snapshot(from.at(-1).hold?.others));
     sites = from.pop();
+    const { base: then, others } = sites.hold || {};
+    if (then && then.mat !== mat) {
+      setMaterial(then.mat);
+      refit = true;
+    }
+    if (others && tiers?.list.length === others.length)
+      for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, others[i]);
+    if (sites.hold && isSteps()) {
+      const { base } = sites.hold;
+      ({ lines, hidden } = sites.hold);
+      if (base.first !== first) {
+        ({ first, start } = base);
+        $('width').max = Math.max(24, base.width);
+        $('width').value = base.width;
+        wanted = { ...wanted, steps: base.steps };
+      }
+    }
     changed();
   }
 };
@@ -561,8 +1098,14 @@ for (const c of [$('sketch'), $('tiled')]) {
       dragging = spot(e);
       return;
     }
-    remember();
     $('toast').hidden = true;
+    // A click into another crystal first switches to it.
+    const there = placeUnder(spot(e));
+    if (!erase() && !fitsActive(there)) {
+      activate(latticeAt(there));
+      return toast(`Now drawing in lattice ${numbered(active)}, ${CRYSTAL[crystalOf(active)]}.`);
+    }
+    remember();
     touched = new Set();
     rubbing = erase();
     mouse = last = spot(e);
@@ -611,6 +1154,10 @@ for (const c of [$('sketch'), $('tiled')]) {
       for (const id of ['sketch', 'tiled']) $(id).style.cursor = on === 'hand' ? 'grab' : 'none';
       for (const i of TOOLS) $(i).setAttribute('aria-pressed', i === on);
     };
+  $('activeRow').onclick = e => {
+    const b = e.target.closest('[data-active]');
+    if (b) activate(+b.dataset.active);
+  };
   $('elements').onclick = e => {
     const b = e.target.closest('[data-el]');
     if (!b) return;
@@ -626,21 +1173,56 @@ for (const c of [$('sketch'), $('tiled')]) {
     start++;
     update();
   };
-  const shiftLine = way => {
-    const l = heights(),
-      i = l.findIndex(v => v > border),
-      k = Math.max(1, Math.min(l.length - 1, i + way));
-    border = (l[k] + l[k - 1]) / 2;
-    update();
-  };
+  const shiftLine = way =>
+    moveLines(l => {
+      const i = +$('lineAt').value,
+        side = i < 0 ? 'in' : 'out',
+        k = Math.abs(i) - 1,
+        to = beyond(l[side][k], way);
+      // Lines keep their order, with at least one atom layer between them.
+      if (!linesOf(l).some(o => o.index !== i && (o.line - l[side][k]) * way > 0 && (o.line - to) * way <= 0)) l[side][k] = to;
+    });
   $('lineUp').onclick = () => shiftLine(1);
   $('lineDown').onclick = () => shiftLine(-1);
-  $('lineMid').onclick = () => {
-    border = sys ? ideal(sys.cx - sys.dR) : null;
-    update();
+  $('lineMid').onclick = balanceLine;
+  $('lost').onchange = () => {
+    const i = +$('lineAt').value;
+    moveLines(l => (l.lost[i < 0 ? 'in' : 'out'][Math.abs(i) - 1] = +$('lost').value));
   };
-  $('side').addEventListener('input', () => {
-    border = null;
+  // Another crystal for one stripe. The other lines stay where they are.
+  $('crystals').onchange = e => {
+    const i = +e.target.dataset.crystal,
+      to = e.target.value,
+      was = crystalsNow();
+    if (i) {
+      remember(true);
+      moveLines(
+        l => {
+          l.mats[i < 0 ? 'in' : 'out'][Math.abs(i) - 1] = to;
+          convert(was);
+        },
+        { again: true }
+      );
+    } else {
+      remember(true);
+      setPrimary(to, was);
+    }
+    sayTurned('turnedOne');
+    refit = true;
+    legend();
+  };
+  $('lineAt').onchange = () => {
+    showLines();
+    sketch();
+  };
+  $('stepRow').addEventListener('click', e => {
+    const b = e.target.closest('[data-line]');
+    if (!b) return;
+    const side = b.dataset.line < 0 ? 'in' : 'out';
+    // Without a line on that side, the first lattice itself is the outermost or innermost one.
+    if (b.dataset.more < 0 && !lines.want[side]) moveLines(() => {}, { d: side === 'in' ? 1 : -1 });
+    else moveLines(l => (l.want[side] += +b.dataset.more));
+    refit = true;
   });
   $('apply').onclick = () => update();
   $('live').onclick = () => setInstant(!instant);
@@ -649,12 +1231,15 @@ for (const c of [$('sketch'), $('tiled')]) {
   $('clear').onclick = () => {
     remember();
     sites = new Map();
+    hidden = isSteps() ? {} : null;
     changed();
   };
   $('preset').onchange = e => {
     const k = e.target.value;
     if (k) {
-      load(k);
+      const [d, name] = k.includes(':') ? k.split(':') : [dir, k];
+      if (d !== dir) go(d);
+      load(name);
       e.target.value = '';
       update();
     }
@@ -662,8 +1247,14 @@ for (const c of [$('sketch'), $('tiled')]) {
   document.querySelectorAll('[data-mat]').forEach(
     b =>
       (b.onclick = () => {
-        if (b.dataset.mat !== mat) {
+        if (b.dataset.mat !== mat || !$('mixed').hidden) {
+          const was = crystalsNow();
+          remember(true);
+          if (isSteps()) for (const l of ['in', 'out']) lines?.mats?.[l].fill(undefined); // the whole part
+          lent = null;
           setMaterial(b.dataset.mat);
+          convert(was);
+          sayTurned('turned');
           refit = true;
           update();
           legend();
@@ -691,3 +1282,4 @@ for (const c of [$('sketch'), $('tiled')]) {
     if (b) face(+b.dataset.out);
   });
 }
+$('tileBox').addEventListener('toggle', sketch);
