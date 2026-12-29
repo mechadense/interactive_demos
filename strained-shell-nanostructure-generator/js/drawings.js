@@ -887,35 +887,6 @@ function growField(r) {
   }
   ({ field: FIELD, links: LINKS } = fields[dir]);
 }
-// All examples of all rod directions. The value is the name, for other directions than the present one with the direction in front.
-function listExamples() {
-  const all = Object.keys(DIRNAME).flatMap(d => Object.entries(EXAMPLES[d]).map(([k, e]) => ({ d, k, e }))),
-    kind = ({ e }) => (e[8] ? 0 : e[9]?.crystals ? 1 : e[12] ? 2 : 3),
-    group = (t, l) =>
-      l.length
-        ? `<optgroup label="${t}">${l.map(({ d, k, e }) => `<option value="${d === dir ? k : d + ':' + k}">${e[0]}</option>`).join('')}</optgroup>`
-        : '';
-  $('preset').innerHTML =
-    '<option value="">Choose …</option>' +
-    ['Moving pairs', 'Different crystals in one gear', 'Layers along the extrusion, hubs']
-      .map((t, i) =>
-        group(
-          t,
-          all.filter(o => kind(o) === i)
-        )
-      )
-      .join('') +
-    Object.keys(DIRNAME)
-      .flatMap(d =>
-        [...new Set(M.DIRS[d].out.map(family))].map(f =>
-          group(
-            `Rod along ${DIRNAME[d]}, ${miller(f)} outward`,
-            all.filter(o => o.d === d && kind(o) === 3 && facingOf(o.e, d) === f)
-          )
-        )
-      )
-      .join('');
-}
 const DIRNAME = { 110: '⟨1 1 0⟩', 100: '⟨1 0 0⟩', 111: '⟨1 1 1⟩' };
 // Rod direction. Every direction keeps its own drawing and settings.
 function go(name, wrap) {
@@ -941,7 +912,6 @@ function go(name, wrap) {
   part = null;
   relabel();
   $('seen').textContent = `Cross-section, seen along [${dir.split('').join(' ')}]`;
-  listExamples();
   if (!wrap && last[dir]) return openDrawing(last[dir]);
   if (wrap && last[dir + ' ' + wrap]) return openDrawing(last[dir + ' ' + wrap]);
   sites = new Map();
@@ -952,4 +922,9 @@ function go(name, wrap) {
   tiers = null;
   const fits = k => EXAMPLES[dir][k] && (!wrap || EXAMPLES[dir][k][2] === wrap);
   load(fits(shape) ? shape : Object.keys(EXAMPLES[dir]).find(k => fits(k) && (k === 'gear' || k.startsWith('step'))) || 'thin');
+}
+function openExample(d, name) {
+  if (d !== dir) go(d);
+  load(name);
+  update();
 }

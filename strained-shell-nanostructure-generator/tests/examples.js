@@ -12,11 +12,11 @@ const file = path.join(__dirname, `expected-${direction}.json`);
 run(async check => {
   const { browser, page, errors } = await open();
   await page.click(`[data-cell="rod ${direction}"]`);
-  const names = await page.$$eval('#preset option', l => l.map(o => o.value).filter(v => v && !v.includes(':') && !EXAMPLES[dir][v]?.[12])); // layers.js tests the ones with layers
+  const names = await page.evaluate(() => Object.keys(EXAMPLES[dir]).filter(k => !EXAMPLES[dir][k][12])); // layers.js tests the ones with layers
   const found = {};
   for (const name of names) {
     await page.click(`[data-cell="rod ${direction}"]`); // examples for one ring type only change to it by themselves
-    await page.selectOption('#preset', name);
+    await page.evaluate(k => openExample(dir, k), name);
     found[name] = await page.evaluate(async () => {
       for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
       const text = id => document.getElementById(id).textContent;

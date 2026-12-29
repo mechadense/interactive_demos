@@ -109,7 +109,7 @@ run(async check => {
   if (wants(2)) {
     // The example. Turned to the opposite direction it stays the same part.
     await page.click('[data-cell="rod 110"]');
-    await page.selectOption('#preset', 'hubs');
+    await page.evaluate(k => openExample(dir, k), 'hubs');
     const hub = await state(true);
     check(
       '45° gear with a hub of two lattices',

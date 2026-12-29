@@ -1286,16 +1286,6 @@ for (const c of [$('sketch'), $('tiled')]) {
     hidden = isSteps() ? {} : null;
     changed();
   };
-  $('preset').onchange = e => {
-    const k = e.target.value;
-    if (k) {
-      const [d, name] = k.includes(':') ? k.split(':') : [dir, k];
-      if (d !== dir) go(d);
-      load(name);
-      e.target.value = '';
-      update();
-    }
-  };
   document.querySelectorAll('[data-mat]').forEach(
     b =>
       (b.onclick = () => {

@@ -17,7 +17,7 @@ run(async check => {
   const good = t => /layers, ends included/.test(t) && !/clashes stay|Not fully|NaN/.test(t);
   const load = async name => {
     await page.click('[data-cell="rod 110"]');
-    await page.selectOption('#preset', name);
+    await page.evaluate(k => openExample(dir, k), name);
     return ready();
   };
   const wants = n => !process.argv[2] || +process.argv[2] === n;
@@ -129,7 +129,7 @@ run(async check => {
     await ready();
 
     await page.click('[data-cell="rod 111"]');
-    await page.selectOption('#preset', 'hubH');
+    await page.evaluate(k => openExample(dir, k), 'hubH');
     const plain = await ready();
     const made = await page.evaluate(() => ({
       elements: [...new Set(sys.atoms.map(a => a.el))].sort().join(),
@@ -172,7 +172,7 @@ run(async check => {
     if (!(await page.$('#tiers table'))) await page.click('[data-add="1"]');
     const nested = await ready();
     check('two lattices with layers', /layers, ends/.test(nested) && !/NaN/.test(nested), deep + nested);
-    await page.selectOption('#preset', 'thread');
+    await page.evaluate(k => openExample(dir, k), 'thread');
     await ready();
     await page.click('[data-add="1"]');
     await ready();
