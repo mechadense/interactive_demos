@@ -6,7 +6,11 @@ let pairing = 0,
   aim = false;
 const pairWanted = () => {
   const v = $('pair').value;
-  return isSheet() && sys && sys.h && (v === 'nut' ? sys.N > 0 : v === 'worm' ? sys.N > 0 && Math.abs(sys.h) <= 4 : Math.abs(sys.h) > 1)
+  return isSheet() &&
+    !tiers &&
+    sys &&
+    sys.h &&
+    (v === 'nut' ? sys.N > 0 : v === 'worm' ? sys.N > 0 && Math.abs(sys.h) <= 4 : Math.abs(sys.h) > 1)
     ? v
     : '';
 };
@@ -280,7 +284,7 @@ function pairText() {
       life
     } = v.mate,
     worm = v.kind === 'worm';
-  text.textContent = `${worm ? `Wheel with ${Math.abs(S.h)} teeth` : `Nut with ${S.N} repeats`}, ⌀ ${(S.R0 / 5).toFixed(1)} nm, bond stretch ${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}. ${life ? `Its worst bond at ${T} K: ${life}${life.endsWith('…') ? '' : '.'} ` : ''}${worm ? `The axes are ${(v.best.D / 10).toFixed(2)} nm apart and cross at ${Math.abs((v.tilt * 180) / Math.PI).toFixed(1)}°. One turn of the worm moves the wheel by ${Math.abs(sys.h) > 1 ? Math.abs(sys.h) + ' teeth' : 'one tooth'}.` : `It is ${v.spare.toFixed(2)} Å wider in radius than the closest fit. One turn moves the screw by ${(Math.abs(v.lead) / 10).toFixed(2)} nm.`}${v.mate.done ? '' : ` The relaxation of the ${worm ? 'wheel' : 'nut'} stopped early.`}`;
+  text.textContent = `${worm ? `Wheel with ${Math.abs(S.h)} teeth` : `Nut with ${S.N} crystal slices per turn`}, ⌀ ${(S.R0 / 5).toFixed(1)} nm, bond stretch ${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}. ${life ? `Its worst bond at ${T} K: ${life}${life.endsWith('…') ? '' : '.'} ` : ''}${worm ? `The axes are ${(v.best.D / 10).toFixed(2)} nm apart and cross at ${Math.abs((v.tilt * 180) / Math.PI).toFixed(1)}°. One turn of the worm moves the wheel by ${Math.abs(sys.h) > 1 ? Math.abs(sys.h) + ' teeth' : 'one tooth'}.` : `It is ${v.spare.toFixed(2)} Å wider in radius than the closest fit. One turn moves the screw by ${(Math.abs(v.lead) / 10).toFixed(2)} nm.`}${v.mate.done ? '' : ` The relaxation of the ${worm ? 'wheel' : 'nut'} stopped early.`}`;
 }
 /* Extra distance between the parts, set by the slider. Gears and worm wheel only move apart. A nut is built anew, because it can only grow by whole repeats.
    Afterwards the free play and the energy along the motion are worked out in small portions. */
@@ -357,7 +361,7 @@ function setRackGap() {
       12
     ),
     () => rack === v,
-    ' per repeat'
+    ' per slice'
   );
 }
 $('gap').addEventListener('input', () => {

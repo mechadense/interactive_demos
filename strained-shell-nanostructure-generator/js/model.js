@@ -70,6 +70,7 @@ const Model = (() => {
      Diamond: everything else from MM2.
      Silicon: Si-H and angles with H from MM2. Bond energies of Si-Si, Si-H, P-P and S-S are table averages. Si-P length and angle at P: electron diffraction of P(SiH3)3, k from tris(silyl)phosphanes. Si-S length and angle at S:
      electron diffraction of S(SiH3)2. Estimates: energies of Si-P and Si-S, k of Si-S, all of P-S, and the angle stiffnesses at P and S. */
+  const pairKey = (a, b) => (a < b ? a + b : b + a);
   const MATERIALS = {
     C: {
       a: 3.567,
@@ -248,8 +249,22 @@ const Model = (() => {
   const twoBonds = el => 'OQW'.includes(el),
     guest = el => el === 'X' || el === 'Y',
     patchy = el => el !== 'C' && el !== 'H' && !guest(el);
+  // The letter that stands for a real element in a material, and a pair or triple of letters of one material written in those of another.
+  const letterIn = (m, name) => Object.keys(m.names).find(k => m.names[k] === name),
+    inTermsOf = (from, to, letters) => letters.map(l => (l === 'H' ? l : letterIn(to, from.names[l])));
   for (const m of Object.values(MATERIALS)) {
+    m.letter = name => letterIn(m, name);
     m.bond.CC.r = (m.a * Math.sqrt(3)) / 4;
+  }
+  // A bond that is missing in one table may be known in that of another crystal.
+  const known = Object.values(MATERIALS).map(m => [m, { ...m.bond }]);
+  for (const m of Object.values(MATERIALS)) {
+    for (const [t, bonds] of known)
+      if (t !== m)
+        for (const [key, b] of Object.entries(bonds)) {
+          const k = pairKey(...inTermsOf(t, m, [...key]));
+          m.bond[k] ??= { k: b.k, r: b.r, d: b.d };
+        }
     // Bonds between two patch atoms that have no entry of their own: length from the covalent radii, strength and stiffness are a rough guess.
     for (const a in m.size)
       for (const b in m.size)
@@ -279,6 +294,14 @@ const Model = (() => {
     angleOf = (a, c, b) => {
       const p = ANGLE[a < b ? a + c + b : b + c + a];
       if (p) return p;
+      // A patch atom or a guest among atoms of its own kind: as in that crystal.
+      const near = guest(c) ? c : [a, b].find(guest),
+        other = near && MATERIALS[MAT.names[near]];
+      if (other) {
+        const [x, y, z] = inTermsOf(MAT, other, [a, c, b]),
+          q = other.angle[x < z ? x + y + z : z + y + x];
+        if (q) return q;
+      }
       const four = c === 'C' || guest(c);
       return four && (guest(a) || guest(b) || guest(c)) ? [a === 'H' || b === 'H' ? 0.36 : STIFF[MAT.names[c]], 109.471] : ANGLE.XXX;
     };
@@ -291,7 +314,6 @@ const Model = (() => {
   const len = a => Math.hypot(a[0], a[1], a[2]);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = a => mul(a, 1 / len(a));
-  const pairKey = (a, b) => (a < b ? a + b : b + a);
 
   function sublattice(p) {
     for (const s of [0, 1]) {
@@ -316,50 +338,88 @@ const Model = (() => {
     return { q: add(p, vec, -k), k };
   }
   // Repeats are counted along the rod (k) and, for a sheet, from stripe to stripe (l). Both fit into one number.
-  const ID = (k, l) => (k + 3) * 7 + l + 3,
+  // k reaches far, because slanted inner lattices shift along the rod by many slices from tooth to tooth.
+  const REACH = 24,
+    ID = (k, l) => (k + REACH) * 7 + l + 3,
     HERE = ID(0, 0),
-    KL = id => [Math.floor(id / 7) - 3, (id % 7) - 3];
+    KL = id => [Math.floor(id / 7) - REACH, (id % 7) - 3],
+    IDS = 2 * HERE + 1,
+    back = id => 2 * HERE - id, // the same step the other way round
+    ALL = Array.from({ length: IDS }, (_, i) => i);
   function reduce2(p, vec) {
     if (!vec) {
       const a = reduce(p);
       return { q: a.q, k: a.k, l: 0, id: ID(a.k, 0) };
     }
-    const l = reduce(p, vec.across || vec).k,
-      { q, k } = reduce(add(p, vec, -l));
+    const l = reduce(p, vec.across || vec).k;
+    if (vec.whole) return { q: add(p, vec.whole, -l), k: l * vec.way, l: 0, id: ID(l * vec.way, 0) };
+    const { q, k } = reduce(add(p, vec, -l));
     return { q, k, l, id: ID(k, l) };
   }
 
   /* Two lattices in one stripe. vec.second describes the other one: it has `lost` slices per tooth less than the stripe (more if negative) and the same number of teeth.
-     It takes all sites on one side of a line across `out`: below `line` for side -1, above for side 1. Both are pieces of the same crystal, centred on the middle of the
+     It takes all sites on one side of a line across `out`: below `line` for side -1, above for side 1. A stripe can have such lattices on both sides, several on each,
+     every one beyond the last. index: 1, 2 … outward, -1, -2 … inward, before: the lattice on the near side of its line, null for the first. Both are pieces of the same crystal, centred on the middle of the
      stripe. Only there, up to `reach` slices from the middle, atoms bond across the line. Further out the slices no longer line up.
-     more: further lattices [{ line, lost }], each one beyond the last, with all slices counted from the stripe.
+     lattices: [{ index, line, lost, along }], from the stripe outward and inward, with all slices counted from the stripe.
      along: whole repeats by which the second lattice also shifts along the rod from tooth to tooth. Slanted teeth need it, because the same screw is steeper further in. */
-  function withSecond(vec, step, out, { line, side, lost, reach, along = 0, more = [] }) {
+  function withSecond(vec, step, out, lattices) {
     const w = Math.round(dot(vec, step) / dot(step, step)),
       begin = vec.from / dot(step, vec),
-      lattice = (line, lost, reach, along, index) => {
-        const across = mul(step, w - lost),
-          inner = add(across, AXIS, along);
-        inner.across = across;
-        across.from = (begin + lost / 2) * dot(step, across);
-        return { vec: inner, step, out, line, side, lost, reach, along, mid: begin + w / 2, w, ratio: (w - lost) / w, index, next: null };
+      all = [];
+    for (const { index, line, lost, along = 0, mat = MAT.names.C } of lattices) {
+      const across = mul(step, w - lost),
+        inner = add(across, AXIS, along),
+        before = all.find(s => s.index === index - Math.sign(index)) || null,
+        reach = w / 4 / Math.abs(lost - (before?.lost || 0));
+      inner.across = across;
+      across.from = (begin + lost / 2) * dot(step, across);
+      const s = {
+        vec: inner,
+        step,
+        out,
+        line,
+        side: Math.sign(index),
+        lost,
+        reach,
+        along,
+        mid: begin + w / 2,
+        w,
+        ratio: (w - lost) / w,
+        index,
+        before,
+        mat,
+        size: MATERIALS[mat].a / MAT.a, // of its crystal compared with that of the first lattice
+        base: before ? before.base + ((line - before.line) / len(out)) * before.size : line / len(out), // real height of the line, in quarters of the first cell
+        next: null
       };
-    let last = (vec.second = lattice(line, lost, reach, along, 1));
-    for (const m of more) last = last.next = lattice(m.line, m.lost, w / 4 / Math.abs(m.lost - last.lost), m.along || 0, last.index + 1);
+      if (all.length) all.at(-1).next = s;
+      all.push(s);
+    }
+    vec.second = all[0];
     return vec;
   }
   const slice = (p, s) => dot(p, s.step) / dot(s.step, s.step) - s.mid,
     inSecond = (p, s) => (dot(p, s.out) - s.line) * s.side > 0;
+  // Height along `out` in quarters of the first cell. Beyond a line the layers are as far apart as in the crystal there.
+  const tall = (p, s, out) => (s ? s.base + ((dot(p, s.out) - s.line) / len(s.out)) * s.size : dot(p, out) / len(out));
+  // A letter of lattice s in terms of the first lattice's crystal.
+  const inFirst = (el, s) => (s && s.mat !== MAT.names.C ? inTermsOf(MATERIALS[s.mat], MAT, [el])[0] : el);
   const layer = (p, vec) => {
-    let s = vec?.second;
-    if (!s || !inSecond(p, s)) return null;
-    while (s.next && inSecond(p, s.next)) s = s.next;
-    return s;
+    let own = null;
+    for (let s = vec?.second; s; s = s.next) if (inSecond(p, s)) own = s;
+    return own;
   }; // the lattice of a site, null for the first one
   // The place inside the stripe that a site belongs to, each lattice with its own period.
   // The shift along the rod per tooth that fits best: `repeats` along the rod and `starts` teeth close the ring, side = which way the teeth are counted (see makeSystem).
   const turns = (out, vec, starts) => -Math.sign(dot(cross(out, AXIS), vec)) * starts,
     alongFor = (ratio, repeats, h) => (h ? (-(1 - ratio * ratio) * repeats) / h : 0);
+  // The largest shift along the rod from tooth to tooth among all lattices.
+  const reachOf = vec => {
+    let most = 0;
+    for (let s = vec?.second; s; s = s.next) most = Math.max(most, Math.abs(s.along));
+    return most;
+  };
   const home = (p, vec) => reduce2(p, layer(p, vec)?.vec || vec);
   // The four neighbours of a site inside the stripe. off: the neighbour lies in the other lattice and does not line up.
   function around(p, vec) {
@@ -367,8 +427,12 @@ const Model = (() => {
     return neighbours(p).map(n => {
       const s = layer(n, vec);
       if (s === own) return { n, ...reduce2(n, s?.vec || vec) };
-      const line = (s?.index || 0) > (own?.index || 0) ? s : own;
-      return { n, ...reduce2(n), off: Math.abs(slice(p, line) + slice(n, line)) / 2 > line.reach + 1e-6 };
+      const line = Math.abs(s?.index || 0) > Math.abs(own?.index || 0) ? s : own;
+      return {
+        n,
+        ...(vec.whole ? { q: n, k: 0, l: 0, id: HERE } : reduce2(n)),
+        off: Math.abs(slice(p, line) + slice(n, line)) / 2 > line.reach + 1e-6
+      };
     });
   }
 
@@ -376,20 +440,27 @@ const Model = (() => {
   function columns(centre, radius) {
     const map = new Map(),
       m = Math.ceil(radius / U) + 6;
+    // Two coordinates are free. The third one, along which the axis runs, only has to cover one repeat.
+    const c = AXIS.findIndex(v => v),
+      [a, b] = [0, 1, 2].filter(i => i !== c),
+      p0 = [0, 0, 0];
     for (let x = -m; x <= m; x++)
       for (let y = -m; y <= m; y++)
-        for (let z = -m; z <= m; z++) {
-          const p = [x, y, z],
+        for (let z = Math.ceil(-(x * AXIS[a] + y * AXIS[b]) / AXIS[c]), end = z + dot(AXIS, AXIS) / AXIS[c]; z < end; z++) {
+          p0[a] = x;
+          p0[b] = y;
+          p0[c] = z;
+          const p = [...p0],
             h = dot(p, AXIS);
           if (h < 0 || h >= dot(AXIS, AXIS) || sublattice(p) < 0) continue;
           const v = add(p, centre, -1),
             off = add(v, AXIS, -dot(v, AXIS) / dot(AXIS, AXIS));
           if (len(off) * U < radius) map.set(p.join(), p);
         }
-    return [...map.values()];
+    return [...map.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
   }
-  // Keep the largest continuous rod or sheet in which every atom has at least two bonds. The rest is dropped.
-  // `vec` is the step from stripe to stripe of a sheet. The result's `joined` tells whether neighbouring stripes are bonded.
+  // Keeps every continuous rod or sheet in which all atoms have at least two bonds. The rest is dropped. `pieces` counts them.
+  // `vec` is the step from stripe to stripe of a sheet. The result's `joined` tells whether neighbouring stripes are bonded in one of them.
   let LEAST = 2;
   const single = on => {
     LEAST = on ? 1 : 2;
@@ -405,8 +476,9 @@ const Model = (() => {
           again = true;
         }
     }
-    let best = [],
-      joined = false;
+    const all = [];
+    let joined = false,
+      pieces = 0;
     const seen = new Set();
     for (const [key, p] of map)
       if (!seen.has(key)) {
@@ -429,13 +501,13 @@ const Model = (() => {
               part.push(q);
             }
           }
-        if (!loops.length || part.length <= best.length) continue;
-        best = part;
-        joined = loops.some(a => a[0] * loops[0][1] !== a[1] * loops[0][0]);
+        if (!loops.length) continue;
+        pieces++;
+        for (const p of part) all.push(p);
+        joined ||= loops.some(a => a[0] * loops[0][1] !== a[1] * loops[0][0]);
       }
-    best.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-    best.joined = joined;
-    return best;
+    all.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    return Object.assign(all, { joined, pieces });
   }
   const buildRod = name => clean(columns(RODS[name].centre, (RODS[name].radius * MAT.a) / 3.567));
 
@@ -462,7 +534,7 @@ const Model = (() => {
       step,
       sites: sites
         .filter(p => {
-          const k = reduce(p, step).k;
+          const k = dot(p, step) / dot(step, step); // the stripe may begin in the middle of a slice
           return k >= start && k < start + width;
         })
         .map(p => reduce2(p, vec).q)
@@ -475,9 +547,11 @@ const Model = (() => {
      and with starts ≠ 0 it turns the drawing into a screw thread, right-handed for starts > 0. One repeat of one stripe describes everything. */
   function makeSystem(o) {
     const vec = o.vec,
-      N = o.repeats,
-      h = vec ? turns(o.out, vec, o.starts || 0) : 0,
-      round = vec ? add(mul(AXIS, N), vec, h) : mul(AXIS, N);
+      block = !!vec?.whole, // one whole tooth with all its slices, repeated only around the ring. From here on it counts as a ring of `starts` repeats.
+      sideways = vec ? turns(o.out, vec, o.starts || 0) : 0,
+      N = block ? Math.abs(sideways) : o.repeats,
+      h = block ? 0 : sideways,
+      round = vec ? add(mul(AXIS, o.repeats), vec, sideways) : mul(AXIS, N);
     const e = unit(round),
       u = unit(o.out),
       F = { e, u, n: cross(u, e) },
@@ -490,9 +564,10 @@ const Model = (() => {
     const two = vec?.second,
       set = p => {
         const s = layer(p, vec);
-        return local(s ? add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost)) : p);
+        if (!s) return local(p);
+        return { ...local(add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost))), x: tall(p, s) * U };
       };
-    const atoms = rod.map(p => ({ el: 'C', p, ...set(p) }));
+    const atoms = rod.map(p => ({ el: 'C', own: inFirst('C', layer(p, vec)), p, ...set(p) })); // own: the crystal's own atom there
     const cx = atoms.reduce((t, a) => t + a.x, 0) / atoms.length,
       cy = atoms.reduce((t, a) => t + a.y, 0) / atoms.length;
     for (const a of atoms) {
@@ -500,7 +575,8 @@ const Model = (() => {
       a.y -= cy;
     }
     const bonds = [],
-      open = [];
+      open = [],
+      facing = new Set(); // atoms close to one of another lattice across a line, bonded or not
     rod.forEach((p, i) =>
       around(p, vec).forEach(({ n, q, id, off }) => {
         const j = off ? undefined : index.get(q.join());
@@ -509,7 +585,12 @@ const Model = (() => {
       })
     );
     const sys = {
-      vec,
+      vec: block ? null : vec,
+      lattices: vec,
+      block,
+      facing,
+      nested: !!vec?.second,
+      pieces: rod.pieces,
       loose: vec && !rod.joined,
       misfit: 0,
       N,
@@ -526,11 +607,18 @@ const Model = (() => {
       filled: 0
     };
     // Step of one repeat along the rod and one stripe sideways: [along s, along y].
-    sys.cell = [AXIS, vec || [0, 0, 0]].map(v => [dot(v, F.e) * U, dot(v, F.n) * U]);
+    sys.cell = block
+      ? [
+          [(2 * Math.PI * R0) / N, 0],
+          [0, 0]
+        ]
+      : [AXIS, vec || [0, 0, 0]].map(v => [dot(v, F.e) * U, dot(v, F.n) * U]);
     // Repeats that are the same place after a full turn are listed once.
     sys.images = [];
-    for (let k = -3; k <= 3; k++)
-      for (let l = vec ? -3 : 0; l <= (vec ? 3 : 0); l++)
+    const far = block ? Math.min(3, Math.ceil(12 / sys.cell[0][0])) : 3 + reachOf(vec),
+      wide = vec && !block ? 3 : 0;
+    for (let k = -far; k <= far; k++)
+      for (let l = -wide; l <= wide; l++)
         if (
           !sys.images.some(q => {
             const [a, b] = KL(q);
@@ -541,6 +629,37 @@ const Model = (() => {
         )
           sys.images.push(ID(k, l));
     sys.dR = bestOffset(sys);
+    // Does a point of the lattice of atom i come closer than `most` to an atom of another lattice? Atoms bonded to `but` do not count.
+    const side = two && rod.map(p => layer(p, vec)),
+      spots = two && rod.map((p, i) => mapPoint(sys, atoms[i], 1)),
+      boxes = new Map(), // all atoms of the rod and their repeats, sorted into cubes of 3 Å, so that only neighbours are compared
+      box = p => p.map(x => Math.floor(x / 3)),
+      meets = (i, at, most, but = -1) => {
+        const c = box(at),
+          r = Math.ceil(most / 3);
+        for (let x = c[0] - r; x <= c[0] + r; x++)
+          for (let y = c[1] - r; y <= c[1] + r; y++)
+            for (let z = c[2] - r; z <= c[2] + r; z++)
+              for (const { j, q } of boxes.get([x, y, z].join()) || [])
+                if (
+                  side[j] !== side[i] &&
+                  len(add(q, at, -1)) < most &&
+                  !bonds.some(b => (b.i === but && b.j === j) || (b.i === j && b.j === but))
+                )
+                  return true;
+        return false;
+      };
+    if (two) {
+      sys.still ||= motion(sys);
+      spots.forEach((p, j) => {
+        for (const id of sys.images) {
+          const q = place(sys, p, id),
+            key = box(q).join();
+          (boxes.get(key) || boxes.set(key, []).get(key)).push({ j, q });
+        }
+      });
+      rod.forEach((p, i) => meets(i, spots[i], 3) && facing.add(i));
+    }
     // Hand-placed atoms: O needs exactly two bonds, N two or three. Everything else stays carbon.
     if (o.elements && !o.skeleton) {
       const bonded = atoms.map(() => 0);
@@ -595,21 +714,25 @@ const Model = (() => {
       site.y -= cy;
       const c = mapPoint(sys, atoms[w.i], 1),
         t = mapPoint(sys, site, 1);
-      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(atoms[w.i].el, 'H')].r) };
+      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, side && side[w.i]), 'H')].r) };
     });
     const pairs = [];
+    sys.still ||= motion(sys);
     hs.forEach((a, m) =>
       hs.forEach((b, n) => {
         for (const id of sys.images) {
           if (n < m || (n === m && id <= HERE) || (a.i === b.i && id === HERE)) continue;
-          if (len(add(place(sys, b.pos, id), a.pos, -1)) < o.clash) pairs.push([a.i, b.i]);
+          if (Math.abs(b.pos[2] + sys.still.shift[id] - a.pos[2]) < o.clash && len(add(place(sys, b.pos, id), a.pos, -1)) < o.clash)
+            pairs.push([a.i, b.i]);
         }
       })
     );
+    // An H can also point straight into an atom of the lattice across a line.
+    if (two) for (const h of hs) if (meets(h.i, h.pos, o.clash + 0.2, h.i)) pairs.push([h.i, h.i]);
     sys.clashes = pairs.length;
     // Swap: turn as few carbons as possible (greedy) into N or O and drop their hydrogens.
     const swap = new Set(),
-      twin = two ? null : mirror(rod, o.out, vec),
+      twin = two || block ? null : mirror(rod, o.out, vec),
       beside = atoms.map(() => []);
     for (const b of bonds) {
       beside[b.i].push(b.j);
@@ -623,6 +746,7 @@ const Model = (() => {
         for (const p of rest) for (const i of new Set(p)) if (!taken(i)) n.set(i, (n.get(i) || 0) + 1);
         if (!n.size) {
           sys.clashing = rest.length;
+          sys.stuck = new Set(rest.flat());
           break;
         }
         // Ties go to the innermost atom, then by position, so that equivalent directions give equal rings.
@@ -644,6 +768,75 @@ const Model = (() => {
     return finish(sys);
   }
 
+  /* A part made of several drawings, stacked end to end along the rod, with real ends. o: as for makeSystem, and
+       tiers   [{ sites, length }], from one end to the other. sites: one atom {p, el} for each column of the stripe, length in repeats along the rod
+       cuts    [...], one more than tiers: true where the change of drawing (or the end) is a flat plane across the ring axis. Otherwise it comes after the same number of slices in every tooth
+     The teeth must be alike, so `repeats` has to be a multiple of `starts`. */
+  function makeStack(o) {
+    const { vec, tiers, cuts } = o,
+      sideways = turns(o.out, vec, o.starts),
+      way = Math.sign(sideways),
+      m = o.repeats / Math.abs(sideways);
+    if (!Number.isInteger(m)) throw new Error('teeth differ');
+    for (let s = { vec, next: vec.second }; s; s = s.next) {
+      s.vec.whole = add(s.vec, AXIS, way * m);
+      s.vec.way = way;
+    }
+    const e = unit(add(mul(AXIS, o.repeats), vec, sideways)),
+      n = cross(unit(o.out), e),
+      rise = dot(AXIS, n),
+      begin = (vec.from / dot(vec, vec) + 0.5) * dot(vec, n), // height of the middle of the stripe
+      flat = p => {
+        const s = layer(p, vec),
+          q = s ? add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost)) : p;
+        return (dot(q, n) - begin) / rise;
+      };
+    const ends = [0];
+    for (const t of tiers) ends.push(ends.at(-1) + t.length);
+    const lean = Math.ceil(Math.abs(dot(vec, n) / rise)) + 1,
+      rod = [],
+      what = new Map();
+    tiers.forEach((t, i) => {
+      for (const { p, el } of t.sites)
+        for (let k = ends[i] - lean; k < ends[i + 1] + lean; k++) {
+          const q = add(p, AXIS, k),
+            f = flat(q) + 1e-6,
+            past = j => (cuts[j] ? f >= ends[j] : k >= ends[j]);
+          let j = -1;
+          while (j < tiers.length && past(j + 1)) j++;
+          if (j !== i) continue;
+          rod.push(q);
+          what.set(q.join(), { el, tier: i });
+        }
+    });
+    // Where H atoms clash and a drawn N or O next to them stands in the way, that one becomes the crystal's own atom again. The best try counts.
+    let sys = null,
+      back = 0;
+    for (let round = 0, gone = 0; round < 6; round++) {
+      const s = makeSystem({ ...o, rod, elements: p => what.get(p.join())?.el });
+      if (!sys || (s && s.clashing < sys.clashing)) {
+        sys = s;
+        back = gone;
+      }
+      if (!s?.clashing) break;
+      const block = new Set();
+      for (const b of s.bonds)
+        for (const [i, j] of [
+          [b.i, b.j],
+          [b.j, b.i]
+        ])
+          if (s.stuck.has(i) && s.atoms[j].p && what.get(s.atoms[j].p.join())?.el === s.atoms[j].role && patchy(s.atoms[j].role))
+            block.add(j);
+      for (const i of s.stuck) if (patchy(s.atoms[i].role) && what.get(s.atoms[i].p.join())?.el === s.atoms[i].role) block.add(i);
+      if (!block.size) break;
+      for (const j of block) what.get(s.atoms[j].p.join()).el = 'C';
+      gone += block.size;
+    }
+    if (sys) sys.restored = back;
+    for (let s = { vec, next: vec.second }; s; s = s.next) delete s.vec.whole;
+    if (sys) for (const a of sys.atoms) if (a.p) a.tier = what.get(a.p.join())?.tier;
+    return sys;
+  }
   // Mirror partner of every drawn atom for a mirror line along `out`, or null if the drawing has none.
   function mirror(rod, out, vec) {
     const side = stripeStep(out),
@@ -673,7 +866,7 @@ const Model = (() => {
       free = [],
       [[s1, y1], [s2, y2]] = sys.cell,
       norm = Math.hypot(sys.N, sys.h);
-    for (let id = 0; id < 49; id++) {
+    for (const id of sys.ids || ALL) {
       const [k, l] = KL(id),
         f = sys.vec ? (l * sys.N - k * sys.h) / norm : 0;
       free[id] = f;
@@ -701,7 +894,7 @@ const Model = (() => {
     const turn = [],
       shift = [],
       free = [];
-    for (let id = 0; id < 49; id++) {
+    for (const id of sys.ids || ALL) {
       const [k, l] = KL(id),
         a = flatStep(sys, k, l, 0, 0, 0),
         b = flatStep(sys, k, l, qa, qd, qs);
@@ -728,19 +921,21 @@ const Model = (() => {
     return b.D * q * q;
   }
   // Shift of the rod along the radius that gives the lowest total C-C stretch energy (golden section).
-  function bestOffset(sys) {
+  function bestOffset(sys, bonds = sys.bonds, range = null) {
+    const kinds = bonds.map(b => BOND[pairKey(sys.atoms[b.i].own || 'C', sys.atoms[b.j].own || 'C')]);
     const f = d => {
       sys.dR = d;
       const X = sys.atoms.map(a => mapPoint(sys, a));
       let E = 0;
-      for (const b of sys.bonds) E += morse(BOND.CC, len(add(place(sys, X[b.j], b.id), X[b.i], -1)));
+      for (const [q, b] of bonds.entries()) E += morse(kinds[q], len(add(place(sys, X[b.j], b.id), X[b.i], -1)));
       return E;
     };
     // The lower end keeps the innermost atom at least 1 Å away from the ring axis.
-    const xs = sys.atoms.map(a => a.x),
+    const xs = sys.atoms.map(a => a.x).filter(isFinite),
       w = Math.max(...xs) - Math.min(...xs);
-    let a = Math.max(sys.vec?.second ? -2 - w : -2, 1 - sys.R0 - Math.min(...xs)),
-      b = Math.max(a, 0) + 4 + (sys.vec?.second ? w : w / 2);
+    let a = Math.max(sys.nested ? -2 - w : -2, 1 - sys.R0 - Math.min(...xs)),
+      b = Math.max(a, 0) + 4 + (sys.nested ? w : w / 2);
+    if (range) [a, b] = [Math.max(range[0], 1 - sys.R0 - Math.min(...xs)), range[1]];
     const g = (Math.sqrt(5) - 1) / 2;
     for (let i = 0; i < 60; i++) {
       const c = b - g * (b - a),
@@ -753,8 +948,9 @@ const Model = (() => {
 
   /* Floppy chains, seen in the cross-section. Atoms along the rod count as one place. Ends that hang on to one place only
      are ignored. A link is a place that then holds on to exactly two others, by a single bond each. A single such place
-     between firm parts is a bridge. Two or more in a row are a chain that can hinge or flip. */
-  function chains(atoms, at) {
+     between firm parts is a bridge. Two or more in a row are a chain that can hinge or flip. facing: places at a transition line right in front of the other
+     lattice. They have no room to flip. */
+  function chains(atoms, at, facing) {
     const near = at.map((l, i) => {
       const m = new Map();
       if (atoms[i].el === 'H') return m;
@@ -775,7 +971,7 @@ const Model = (() => {
         for (const [key, v] of near[j]) if (v.j === i) near[j].delete(key);
       });
     }
-    const link = near.map(m => m.size === 2 && [...m.values()].every(v => v.n === 1)),
+    const link = near.map((m, i) => !facing?.has(i) && m.size === 2 && [...m.values()].every(v => v.n === 1)),
       out = new Set();
     near.forEach((m, i) => {
       if (link[i]) for (const { j } of m.values()) if (link[j]) out.add(i).add(j);
@@ -785,12 +981,17 @@ const Model = (() => {
   function finish(sys) {
     const { atoms, bonds } = sys,
       at = atoms.map(() => []);
+    // Up to here every lattice used the letters of its own crystal. role keeps them.
+    for (const a of atoms) {
+      a.role = a.el;
+      if (a.own && a.own !== 'C') a.el = inFirst(a.el, layer(a.p, sys.lattices));
+    }
     for (const b of bonds) {
       b.par = BOND[pairKey(atoms[b.i].el, atoms[b.j].el)];
       at[b.i].push([b.j, b.id]);
-      at[b.j].push([b.i, 48 - b.id]);
+      at[b.j].push([b.i, back(b.id)]);
     }
-    sys.chain = chains(atoms, at);
+    sys.chain = chains(atoms, at, sys.facing);
     sys.angles = [];
     at.forEach((l, c) => {
       for (let m = 0; m < l.length; m++)
@@ -801,12 +1002,15 @@ const Model = (() => {
     });
     const h = atoms.map((a, i) => (a.el === 'H' ? i : -1)).filter(i => i >= 0);
     sys.hh = [];
+    sys.still ||= motion(sys);
     for (const i of h)
       for (const j of h)
         for (const id of sys.images) {
           if (j < i || (j === i && id <= HERE) || (id === HERE && at[i][0][0] === at[j][0][0])) continue;
+          if (Math.abs(atoms[j].pos[2] + sys.still.shift[id] - atoms[i].pos[2]) > 7) continue;
           if (len(add(place(sys, atoms[j].pos, id), atoms[i].pos, -1)) < 7) sys.hh.push([i, j, id]);
         }
+    sys.ids = [...new Set([HERE, ...bonds.flatMap(b => [b.id, back(b.id)]), ...sys.hh.map(v => v[2])])]; // the only steps that the energy needs
     // A sheet carries its twist and axial stretch as two extra coordinates at the end.
     sys.mapped = Float64Array.from([...atoms.flatMap(a => a.pos || mapPoint(sys, a)), ...(sys.vec ? [0, 0] : [])]);
     // Straight rod at the same offset from the ring axis, tangent to the ring.
@@ -978,9 +1182,9 @@ const Model = (() => {
     });
     return E;
   }
-  function relax(sys, maxIter = 3000, maxMs = 3000) {
+  function relax(sys, maxIter = 3000, maxMs = 3000, from = sys.mapped) {
     const start = Date.now();
-    let X = sys.mapped.slice(),
+    let X = from.slice(),
       G = new Float64Array(X.length),
       E = energy(sys, X, G);
     const n = X.length,
@@ -1145,6 +1349,27 @@ const Model = (() => {
   /* How a sheet or rod resists bending. The same cross-section, with every atom treated as carbon and no hydrogen, is
      rolled up in the same direction to a radius of about 300 Å, where bending is gentle. Flat it has no strain at all.
      Returned is the part of the bending energy that sits in stretched bonds. The rest sits in bond angles. */
+  /* Neutral fibers of all lattices. Alone, the fiber of a lattice runs through the middle of its atoms, and the lattice would sit where its own bonds are strained least.
+     In the common ring all lattices share one offset. moved: how far the fiber is therefore from where it would be alone. Heights in Å along `out`, + is outward. */
+  function fibers(sys) {
+    const all = {},
+      side = sys.atoms.map(a => (a.p && isFinite(a.x) ? layer(a.p, sys.vec)?.index || 0 : null)), // atoms placed afterwards have no x
+      dR = sys.dR;
+    for (const i of new Set(side.filter(v => v !== null))) {
+      const own = sys.atoms.filter((a, n) => side[n] === i),
+        bonds = sys.bonds.filter(b => side[b.i] === i && side[b.j] === i);
+      let ratio = 1;
+      for (let s = sys.vec?.second; s; s = s.next) if (s.index === i) ratio = s.ratio * s.size;
+      if (!bonds.length) continue;
+      const x = own.reduce((t, a) => t + a.x, 0) / own.length,
+        guess = sys.R0 * (ratio - 1) - x,
+        wide = Math.max(6, 0.1 * sys.R0),
+        moved = bestOffset(sys, bonds, [guess - wide, guess + wide]) - dR;
+      all[i] = { moved, height: x + sys.cx + moved };
+    }
+    sys.dR = dR;
+    return all;
+  }
   // Closest two atoms of different lattices that are more than four bonds apart: { d, a, b }.
   function nearest(sys, X) {
     const S = sys.vec?.second;
@@ -1163,7 +1388,8 @@ const Model = (() => {
     if (new Set(side).size < 2) return null;
     const cells = copies(sys, X, 1),
       spots = [];
-    for (let k = -2; k <= 2; k++)
+    const far = 2 + reachOf(sys.vec);
+    for (let k = -far; k <= far; k++)
       for (let l = -1; l <= 1; l++) {
         const { s, y } = cells.at(k, l);
         for (let j = 0; j < n; j++) {
@@ -1258,7 +1484,7 @@ const Model = (() => {
     const at = sys.atoms.map(() => []);
     sys.bonds.forEach((b, q) => {
       at[b.i].push([b.j, b.id, q]);
-      at[b.j].push([b.i, 48 - b.id, q]);
+      at[b.j].push([b.i, back(b.id), q]);
     });
     return at;
   };
@@ -1636,10 +1862,13 @@ const Model = (() => {
     clean,
     single,
     withSecond,
+    homeIn: reduce2,
     turns,
     alongFor,
     inSecond,
     layer,
+    tall,
+    inFirst,
     home,
     around,
     neighbours,
@@ -1652,11 +1881,15 @@ const Model = (() => {
     pieceEnergy,
     settle,
     nearest,
+    fibers,
     opening,
     openingSteps,
     pullingSteps,
     buildRod,
     makeSystem,
+    makeStack,
+    back,
+    REACH,
     flatten,
     relax,
     energy,

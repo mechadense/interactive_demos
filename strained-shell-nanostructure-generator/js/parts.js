@@ -2,7 +2,8 @@
 // What the pairs section needs from the generator, and the start of the page.
 /* What the pairs section needs from this page. A part is made from an example or from a drawing, with its own crystal, tooth number and, if wanted, with teeth pointing
    inward. For that the generator is switched over for a moment, without drawing anything, and put back afterwards. */
-const partOf = dir => Object.entries(EXAMPLES[dir]).filter(([, e]) => (e[2] !== 'rod' || e[1].drawn) && !e[8] && (e[4] > 1 || !e[4]));
+const partOf = dir =>
+  Object.entries(EXAMPLES[dir]).filter(([, e]) => (e[2] !== 'rod' || e[1].drawn) && !e[8] && !e[9]?.crystals && (e[4] > 1 || !e[4]));
 const pointsIn = (d, key, design) => (design ? !!design.inward : !!EXAMPLES[d][key]?.[11]);
 // Atoms of a relaxed part, and the piece of it that is compared with the partner. Only a piece of a long part is needed for that.
 function shapeOf(S, X, half, z) {
@@ -302,7 +303,28 @@ window.claude?.hot?.snapshot?.(() => {
     last,
     element,
     instant,
-    desk: Object.fromEntries(Object.entries(desk).map(([k, d]) => [k, { ...d, past: [], future: [], sites: [...d.sites.values()] }]))
+    desk: Object.fromEntries(
+      Object.entries(desk).map(([k, d]) => [
+        k,
+        {
+          ...d,
+          past: [],
+          future: [],
+          sites: [...d.sites.values()],
+          hidden: eachHidden(d.hidden, m => [...m.values()]),
+          tiers: d.tiers && {
+            ...d.tiers,
+            list: d.tiers.list.map(t => ({
+              ...t,
+              past: [],
+              future: [],
+              sites: [...t.sites.values()],
+              hidden: eachHidden(t.hidden, m => [...m.values()])
+            }))
+          }
+        }
+      ])
+    )
   };
 });
 window.claude?.hot?.ready?.(d => {
@@ -325,6 +347,13 @@ window.claude?.hot?.ready?.(d => {
     const key = k.includes(' ') ? k : `${k} ${v.wrap} ${family(M.DIRS[k].out[v.outward])}`;
     if (key !== k) last[k] = last[k + ' ' + v.wrap] = key;
     desk[key] = { ...v, sites: new Map(v.sites.map(q => (Array.isArray(q) ? { p: q, el: 'C' } : q)).map(q => [q.p.join(), q])) };
+    const back = h => eachHidden(h, l => new Map(l.map(q => [q.p.join(), q]))) || null;
+    desk[key].hidden = back(v.hidden);
+    if (v.tiers)
+      desk[key].tiers = {
+        ...v.tiers,
+        list: v.tiers.list.map(t => ({ ...t, sites: new Map(t.sites.map(q => [q.p.join(), q])), hidden: back(t.hidden) }))
+      };
   }
   const to = d.dir || '110';
   seat = null;

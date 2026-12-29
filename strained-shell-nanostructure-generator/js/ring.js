@@ -8,7 +8,7 @@ const plain = v => v.join(' ').replace(/-/g, '−'),
 function column(p) {
   if (part?.vec.second) return M.home(p, part.vec).q.join();
   if (part?.vec) {
-    const k = M.reduce(p, part.step).k,
+    const k = dot(p, part.step) / dot(part.step, part.step),
       w = part.width;
     p = add(p, part.vec, -Math.floor((k - part.start) / w));
   }
@@ -26,8 +26,9 @@ function sort() {
     vec = cut.vec;
     part = { vec, step: cut.step, width, start };
     if (isSteps()) {
-      border ??= balance(list);
+      placeLines(list);
       second(part);
+      fillRests();
       list = [...sites.values()].map(v => v.p).filter(inStripe);
     }
   }
@@ -35,13 +36,6 @@ function sort() {
   const cleaned = M.clean(list, vec);
   kept = new Set(cleaned.map(column));
   const lost = [...new Set(list.map(column))].filter(k => !kept.has(k)).length;
-  floating = new Set();
-  for (let rest = list.filter(p => !kept.has(column(p))); rest.length;) {
-    const piece = M.clean(rest, vec);
-    if (!piece.length) break;
-    piece.forEach(p => floating.add(column(p)));
-    rest = rest.filter(p => !floating.has(column(p)));
-  }
   return { list, vec, cleaned, lost };
 }
 // While drawing, only the sketch follows. The ring is computed after Apply.
@@ -71,7 +65,7 @@ function build() {
   M.single($('single').checked);
   document.querySelectorAll('[data-cell]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cell === $('wrap').value + ' ' + dir));
   built = sites;
-  $('width').min = isSteps() ? 3 : 1;
+  $('width').min = isSteps() ? Math.max(3, narrowest()) : 1;
   const clash = +$('clash').value,
     out = M.OUT[outward],
     sheet = isSheet(),
@@ -81,14 +75,21 @@ function build() {
   $('starts').max = steps ? 60 : 48;
   $('starts').min = steps ? 8 : -48;
   document.querySelectorAll('.sheet').forEach(e => (e.hidden = !sheet));
+  document.querySelectorAll('.endless').forEach(e => (e.hidden = !sheet || !!tiers));
+  $('extrusion').hidden = !sheet || tiers?.list.length > 1;
   document.querySelectorAll('.steps').forEach(e => (e.hidden = !steps));
-  $('hName').textContent = steps ? 'Teeth' : 'Starts';
+  $('hName').textContent = 'Gear teeth = thread starts';
+  $('sizeName').textContent = starts ? 'Slant and size, 0 = straight teeth' : 'Ring size';
   setStale(false);
+  if (!steps) {
+    showCrystals();
+    showElements();
+  }
   let { list, vec, cleaned, lost } = sort();
   const A = Math.hypot(...M.AXIS) * M.U,
     W = vec ? Math.hypot(...vec) * M.U : 0;
   // Keep the inside of the ring clear of its axis.
-  const x = cleaned.map(p => dot(p, unit(out)) * M.U),
+  const x = cleaned.map(p => heightAt(p)),
     room = x.length ? x.reduce((a, b) => a + b, 0) / x.length - Math.min(...x) + 2.5 : 0;
   if (steps) {
     starts = Math.min(60, Math.max(Math.abs(starts), Math.ceil((2 * Math.PI * Math.max(room, 4)) / (W || 1)), 8));
@@ -96,41 +97,52 @@ function build() {
   }
   let least = sheet ? 0 : Math.round((20 * size()) / A);
   while (Math.hypot(least * A, starts * W) < 2 * Math.PI * Math.max(room, 4)) least++;
-  const steepest = steps ? Math.floor((3.4 * starts) / Math.abs(1 - ((width - slicesLost() * (stacked() - 1)) / width) ** 2)) : Infinity;
+  const steepest = steps ? Math.floor(((M.REACH - 1.6) * starts) / steepness(width)) : Infinity;
   if (steps) wanted = { ...wanted, steps: Math.min(steepest, wanted.steps || 0) };
-  const N = Math.max(least, wanted[$('wrap').value] || 0),
-    half = (W * $('shown').value) / 2;
+  let N = Math.max(least, wanted[$('wrap').value] || 0);
+  const z = Math.abs(starts);
+  if (tiers && z > 2) N = Math.max(Math.ceil(least / z), Math.round(N / z)) * z; // with layers all teeth must be alike
+  if (steps && lattices().some(q => q.along !== alongNow(part, q.index))) ({ list, vec, cleaned, lost } = sort()); // the tooth number changed on the way
+  const half = tiers
+    ? (tiers.list.reduce((t, v) => t + v.length, 0) * A * z * W) / Math.hypot(N * A, z * W) / 2
+    : extrusion(N, z, W, A, cleaned.length);
   $('repeats').min = least;
   $('repeats').max = Math.max(Math.round((760 * size()) / A), 2 * least, N);
-  if (steps) $('repeats').max = Math.max(1, steepest);
+  // Up to a slant of about 70°.
+  const slim = Math.ceil((2.75 * Math.abs(starts) * W) / A);
+  if (starts && Math.abs(starts) > 2)
+    $('repeats').max = Math.max(steps ? Math.min(steepest, Math.max(slim, 1)) : Math.max(+$('repeats').max, Math.min(1500, slim)), 1);
   $('repeats').value = N;
-  if (steps && vec.second.along !== alongNow(part)) ({ list, vec, cleaned, lost } = sort()); // the tooth number changed on the way
-  $('nOut').textContent = `${N} repeats${sheet ? ' along the rod' : ''}, ⌀ ${(Math.hypot(N * A, starts * W) / Math.PI / 10).toFixed(1)} nm`;
+  $('nOut').textContent =
+    `${N} crystal slices${starts ? ' per turn' : ''}, ⌀ ${(Math.hypot(N * A, starts * W) / Math.PI / 10).toFixed(1)} nm`;
   $('cOut').textContent = clash.toFixed(1) + ' Å';
   $('clash').disabled = $('patch').value === 'none';
   $('wOut').textContent = `${width} step${width > 1 ? 's' : ''}, ${W.toFixed(1)} Å`;
-  $('lOut').textContent = `${$('shown').value} × ${W.toFixed(1)} Å`;
+  $('lOut').textContent = `${(half / 5).toFixed(1)} nm`;
   $('hOut').textContent = steps
     ? `${starts}, slanted ${((Math.atan2(N * A, starts * W) * 180) / Math.PI).toFixed(0)}° from the axis`
     : `${String(starts).replace('-', '−')}, slanted ${((Math.atan2(Math.abs(starts) * W, N * A) * 180) / Math.PI).toFixed(0)}°`;
   plan = { rod: list, vec, out, repeats: N, starts, patch: $('patch').value, clash, elements: elementAt };
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
-  sys = cleaned.length > MOST ? null : M.makeSystem(plan);
+  sys = profile = cleaned.length > MOST ? null : M.makeSystem(plan);
+  const stack = tiers && stackPlan(plan);
+  if (stack) sys = profile && !stack.why ? M.makeStack(stack) : null;
   share = null;
   clearTimeout(probe);
-  if (sys && !steps)
+  if (sys && !steps && !stack)
     probe = setTimeout(() => {
       share = M.stretchShare(plan, sys);
       info('relaxed', scenes.relaxed.m, rel);
       warn();
     }, 200);
-  const loose = lost - floating.size;
-  rel = sys && M.relax(sys, steps ? 5000 : 3000, steps ? 2500 : 1500);
+  const loose = lost;
+  rel = sys && M.relax(sys, steps ? 5000 : 3000, stack ? 500 : steps ? 2500 : 1500);
+  easeOn = !!(sys && stack && !rel.done);
   straight = null;
   showWhat();
   lastWrap = $('wrap').value; // the unrolled version of two lattices would be strained in itself
   makeFlat =
-    sys && !steps
+    sys && !steps && !stack
       ? () => {
           const S = M.flatten(sys),
             R = M.relax(S, 3000, 800);
@@ -139,33 +151,42 @@ function build() {
         }
       : null;
   if (makeFlat && !$('flatFig').hidden) makeFlat();
-  $('note').textContent = !list.length
-    ? sites.size
-      ? 'The stripe is empty. Draw in it or move it.'
-      : 'Draw some atoms to start.'
-    : cleaned.length > MOST
-      ? `${cleaned.length} atoms per repeat. The limit is ${MOST}.`
-      : !cleaned.length
-        ? 'No continuous rod yet. Every atom needs at least two bonds.'
-        : `${cleaned.length} atoms per repeat` +
-          (loose ? `, ${loose} site${loose > 1 ? 's' : ''} left out: ${$('single').checked ? 'loose' : 'loose or singly bonded'}` : '') +
-          (floating.size ? `, ${floating.size} in a separate piece that would hold on its own. Only the largest piece is built` : '') +
-          `. Ring facing [${plain(out)}] outward.` +
-          (sheet && !cleaned.joined
-            ? starts
-              ? ` The stripes do not touch, so this is ${!N ? 'a set of separate straight rods' : Math.abs(starts) > 1 ? Math.abs(starts) + ' separate coils' : 'a single coil'}, with the pitch held fixed.`
-              : ' The stripes do not touch, so these are separate rings.'
-            : '') +
-          (sys.swapped
-            ? ` ${sys.swapped} ${names.C} became ${names.N} or ${names.O} to keep H atoms from clashing. To prevent this, set "Surface passivation" to H only.${sys.clashing ? ` ${sys.clashing} H clashes stay, because two replacements must not touch.` : ''}`
-            : '') +
-          (sys.misfit
-            ? ` ${sys.misfit} painted ${names.N} or ${names.O} no longer fit${sys.misfit > 1 ? '' : 's'} and count${sys.misfit > 1 ? '' : 's'} as ${names.C}.`
-            : '') +
-          (rel.done ? '' : ' Relaxation stopped early, forces have not vanished.');
+  $('note').textContent =
+    stack && (stack.why || sys)
+      ? stack.why || stackNote()
+      : !list.length
+        ? sites.size
+          ? 'The stripe is empty. Draw in it or move it.'
+          : 'Draw some atoms to start.'
+        : cleaned.length > MOST
+          ? `${cleaned.length} atoms per crystal slice. The limit is ${MOST}.`
+          : !cleaned.length
+            ? 'No continuous rod yet. Every atom needs at least two bonds.'
+            : `${cleaned.length} atoms per crystal slice` +
+              (loose
+                ? `, ${loose} site${loose > 1 ? 's' : ''} left out: ${$('single').checked ? 'loose' : 'loose or singly bonded'}`
+                : '') +
+              (cleaned.pieces > 1 ? `, in ${cleaned.pieces} separate pieces. Only their H atoms feel each other` : '') +
+              `. Ring facing [${plain(out)}] outward.` +
+              (sheet && !cleaned.joined
+                ? starts
+                  ? ` The stripes do not touch, so this is ${!N ? 'a set of separate straight rods' : Math.abs(starts) > 1 ? Math.abs(starts) + ' separate coils' : 'a single coil'}, with the pitch held fixed.`
+                  : ' The stripes do not touch, so these are separate rings.'
+                : '') +
+              (sys.swapped
+                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To prevent this, set "Surface passivation" to H only.${sys.clashing ? ` ${sys.clashing} H clashes stay, because two replacements must not touch.` : ''}`
+                : '') +
+              (sys.misfit
+                ? ` ${sys.misfit} painted ${said('N')} or ${said('O')} no longer fit${sys.misfit > 1 ? '' : 's'} and count${sys.misfit > 1 ? '' : 's'} as ${said('C')}.`
+                : '') +
+              (rel.done ? '' : ' Relaxation stopped early, forces have not vanished.');
+  showEnds();
+  $('noRing').hidden = !!sys;
+  $('noRing').textContent = sys ? '' : $('note').textContent;
   X = sys && { straight: Float64Array.from(sys.straight.flat()), mapped: sys.mapped, relaxed: rel.X };
   document.querySelectorAll('.early').forEach(p => (p.hidden = !sys || !sys.atoms.some(a => a.el !== 'C' && a.el !== 'H')));
   scenes = {};
+  span = sys && sheet && !tiers && starts ? { of: sys, N, h: sys.h, ...lengthParts(N, z) } : null;
   if (!sys) {
     $('badge').hidden = true;
     for (const [n] of NAMES) $(n + 'Info').innerHTML = '';
@@ -212,8 +233,14 @@ function build() {
   const spot = sheet ? $('right').parentElement : $('clear');
   if ($('zooms').previousElementSibling !== spot) spot.after($('zooms'));
   stepText();
+  showLines();
+  showTiers();
+  showLength(N, z);
+  showTyped();
   sketch();
   paintAll();
+  $('busy').textContent = '';
+  ease();
   if (oblique && sys) {
     oblique = false;
     const { n, u, e } = sys.F;
@@ -244,12 +271,13 @@ function assemble(Y, flat, half, sys) {
     ),
     list = cells.list,
     all = n * list.length;
-  const els = sys.atoms.map(a => a.el),
+  const els = sys.atoms.map(a => a.role ?? a.el), // letters of the crystal each atom belongs to
+    real = (e, i) => (sys.atoms[i].p ? M.inFirst(e, M.layer(sys.atoms[i].p, sys.lattices)) : e),
     H = els.map(e => e === 'H'),
     P = new Float64Array(3 * all),
     host = els.map((e, i) => i),
     beside = els.map(() => []),
-    ids = [...new Set(sys.bonds.flatMap(b => [b.id, 48 - b.id]))],
+    ids = [...new Set(sys.bonds.flatMap(b => [b.id, M.back(b.id)]))],
     place = new Map(ids.map((id, i) => [id, i]));
   list.forEach((c, k) => {
     const co = flat ? 1 : Math.cos(c.s / R0),
@@ -266,7 +294,7 @@ function assemble(Y, flat, half, sys) {
   // Neighbours: the same in every repeat, apart from the number of the repeat they sit in.
   sys.bonds.forEach(b => {
     beside[b.i].push([b.j, place.get(b.id)]);
-    beside[b.j].push([b.i, place.get(48 - b.id)]);
+    beside[b.j].push([b.i, place.get(M.back(b.id))]);
     if (H[b.j]) host[b.j] = b.i;
   });
   const next = new Int32Array(list.length * ids.length);
@@ -295,7 +323,8 @@ function assemble(Y, flat, half, sys) {
       hi = -Infinity,
       lo2 = Infinity,
       hi2 = -Infinity;
-    const end = strip ? sys.long / 2 : Infinity;
+    const end = strip ? sys.long / 2 : Infinity,
+      exact = sys === span?.of && !strip ? span : null;
     for (let i = 0; i < n; i++) {
       lo = Math.min(lo, Y[3 * i + 2]);
       hi = Math.max(hi, Y[3 * i + 2]);
@@ -309,7 +338,7 @@ function assemble(Y, flat, half, sys) {
     list.forEach((c, k) => {
       const t = strip ? c.s - C / 2 : 0,
         over = Math.max(Math.abs(c.y) - half, Math.abs(t) - end),
-        inside = over < 1e-6;
+        inside = exact ? within(exact, c) : over < 1e-6;
       if (even ? c.y + hi < -half - 3 || c.y + lo > half + 3 || t + hi2 < -end - 3 || t + lo2 > end + 3 : over > step)
         return live.fill(0, k * n, k * n + n);
       if (even ? c.y + lo > 3 - half && c.y + hi < half - 3 && t + lo2 > 3 - end && t + hi2 < end - 3 : over < -step) return;
@@ -364,7 +393,8 @@ function assemble(Y, flat, half, sys) {
       pair = el => (el < 'H' ? el + 'H' : 'H' + el),
       body = x => (live[x] ? x : id.get(x));
     for (const [y, el] of filled) id.set(y, put(el, spot(y), y % n));
-    const cap = (x, y) => ties.push([body(x), put('H', add(spot(x), unit(add(spot(y), spot(x), -1)), M.BOND[pair(at(x))].r), x % n)]);
+    const cap = (x, y) =>
+      ties.push([body(x), put('H', add(spot(x), unit(add(spot(y), spot(x), -1)), M.BOND[pair(real(at(x), x % n))].r), x % n)]);
     for (const [y, l] of gaps) if (!filled.has(y)) for (const x of l) cap(x, y);
     for (const [y, el] of filled)
       for (const z of near(y)) {
@@ -389,7 +419,7 @@ function assemble(Y, flat, half, sys) {
       i = own ? x % n : v.host;
     if (own) at[c] = i;
     from[c] = host[i];
-    el[c] = own ? els[i] : v.el;
+    el[c] = own ? sys.atoms[i].el : real(v.el, i);
     const a = own ? P[3 * x] : v.p[0],
       b = own ? P[3 * x + 1] : v.p[1],
       d = own ? P[3 * x + 2] : v.p[2];
@@ -424,14 +454,14 @@ function warn() {
       `<b>Floppy chain.</b> ${n} atoms (pink circles) form chains: in the cross-section, neighbours in a row hang on two single bonds each. Such chains can hinge or flip between two shapes.`
     );
   const four = sys ? sys.atoms.filter(a => 'CXY'.includes(a.el)) : [],
-    guests = four.filter(a => a.el !== 'C');
+    guests = four.filter(a => a.role !== 'C');
   if (guests.length > 0.1 * four.length)
     t.push(
       `<b>Too many foreign atoms.</b> ${Math.round((100 * guests.length) / four.length)} % of the four-bonded atoms are ${[...new Set(guests.map(a => names[a.el]))].join(' and ')}. The rod still has the length of the ${CRYSTAL[mat]} crystal, so above about 10 % the result is no longer meaningful.`
     );
   if (share !== null && share < SOFT)
     t.push('<b>Soft to bend.</b> Bending changes almost only bond angles. A thicker cross-section would be much stiffer.');
-  const tip = sys && !sys.vec ? Math.abs(M.roll(sys, rel.X)) : 0;
+  const tip = sys && !sys.vec && !sys.block && sys.pieces < 2 ? Math.abs(M.roll(sys, rel.X)) : 0;
   if (tip > 25)
     t.push(
       `<b>The ring rolled.</b> While relaxing, the rod turned about its own axis by ${tip.toFixed(0)}°, like a flexible torus rolling inside out. Another side than the chosen one may now face outward.`
@@ -473,7 +503,8 @@ function dress(sys, s, held, hide, out = null) {
   });
   const strain = i =>
     pulls ? outColour(out[i] ?? null) : ang ? angColour(s.m.bend[i]) : worst[i].l < AGE ? atomColour(worst[i].l) : pushColour(push[i]);
-  const tones = sys.atoms.map((a, i) => c01(strain(host[i]))),
+  const stuck = i => sys.stuck?.has(host[i]) && H[i]; // H atoms that clash and could not be avoided
+  const tones = sys.atoms.map((a, i) => c01(sys.block && stuck(i) ? [255, 60, 170] : strain(host[i]))),
     radius = el => (full ? VDWS[mat][el] : form === 'stick' ? (el === 'H' ? 0.07 : 0.15) : RADIUS[el]);
   const risky = sys.atoms.map((a, i) => !ang && !plainEl && worst[i].l < AGE); // these atoms show as balls between the sticks
   const size = {},
@@ -485,7 +516,7 @@ function dress(sys, s, held, hide, out = null) {
   let o = 0;
   for (let i = 0; i < s.count; i++) {
     if (hide?.[i]) continue;
-    const c = plainEl ? tint3[s.el[i]] : tones[s.host[i]];
+    const c = sys.block && stuck(s.at[i]) ? tones[s.at[i]] : plainEl ? tint3[s.el[i]] : tones[s.host[i]];
     balls[o] = s.pos[3 * i];
     balls[o + 1] = s.pos[3 * i + 1];
     balls[o + 2] = s.pos[3 * i + 2];

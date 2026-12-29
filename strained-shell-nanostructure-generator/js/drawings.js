@@ -28,7 +28,6 @@ const family = v => {
 const FAMILY = { 100: '#1a66b8', 110: '#b8500f', 111: '#178255', 112: '#8b45b5' }; // arrow colours
 let sites = new Map(),
   kept = new Set(),
-  floating = new Set(),
   outward = 0,
   start = -2,
   oblique = false,
@@ -58,6 +57,8 @@ const TWO = (x, y) => {
     h = Math.abs(Math.round(x / 1.2611)) / 2;
   return wedge(12, 9, 4, 8)(x, y) || (z >= -25 && z <= -20) || (z < 0 && z > -20 && h <= 1 + Math.abs(z + 12.5) / 4 + 0.01);
 };
+// One piece without a gap: teeth on a ring of layers.
+const SOLID = (x, y) => wedge(12, 9, 4, 8)(x, y) || (y <= 0 && Math.round(y / 0.89175) >= -8);
 const TWIST = (x, y) => {
   const z = Math.round(y / 0.89175),
     h = Math.abs(Math.round(x / 1.2611)) / 2;
@@ -162,8 +163,8 @@ const SHAFT = layers(['O', 1, 3, 5], ['C', 0, 2, 4, 6], ['C', 0, 2, 4, 6], ['C',
 const HOUSING = layers(['O', 1, 3], ['C', 0, 2, 4], ['C', 0, 2, 4], ['C', 1, 3], ['N', 1, 3], ['C', 2], ['O', 2]);
 const EXAMPLES = {
   110: {
-    thin: ['Rod, 8 atoms per repeat', 'thin', 'rod', 100],
-    thick: ['Rod, 14 atoms per repeat', 'thick', 'rod', 150],
+    thin: ['Rod, 8 atoms per crystal slice', 'thin', 'rod', 100],
+    thick: ['Rod, 14 atoms per crystal slice', 'thick', 'rod', 150],
     ridge: ['With ridge', (x, y) => (Math.abs(x) < 5.2 && Math.abs(y) < 1.4) || (Math.abs(x) < 1.4 && y > 0 && y < 5), 'rod', 100],
     thread: ['Screw thread, meshing teeth', wedge(6, 6, 4, 3), 'sheet', 280, 1, 'swap', 6, true],
     fine: ['Large thread, meshing teeth', FINE, 'sheet', 360, 1, 'swap', 8, true],
@@ -196,6 +197,34 @@ const EXAMPLES = {
     high2: ['Straight gear, high teeth, two lattices', ...stack(24, 2, 5, 5, wedge(12, 13, 5, 7)).slice(1)],
     stack4: stack(20, 4, 5, 4),
     stack6: stack(20, 6, 5, 4),
+    mixed: [
+      'Germanium teeth on a silicon ring',
+      SOLID,
+      'steps',
+      0,
+      30,
+      'swap',
+      12,
+      true,
+      '',
+      { line: -1.5, lost: 0, crystals: ['Ge', 'Si'] },
+      '100'
+    ],
+    foil: [
+      'Two slices thin: silicon teeth on a diamond ring',
+      TWO,
+      'steps',
+      0,
+      24,
+      'swap',
+      12,
+      true,
+      '',
+      { line: -9.5, lost: -4, crystals: ['Si', 'C'] },
+      '100',
+      false,
+      [[2]]
+    ],
     round: ['Round rack: teeth are closed rings', FLANK, 'sheet', 288, 0, 'swap', 8, true],
     ribs: ['One ring with three teeth', RIBS, 'rod', 288, 0, 'swap', 0, true],
     diagonal: ['Gear with 45° teeth, meshing', FLANK, 'sheet', 128, 16, 'swap', 8, true],
@@ -214,6 +243,22 @@ const EXAMPLES = {
     rotor: ['Twisted rotor, four teeth', wedge(8, 8, 4, 4), 'sheet', 12, 4, 'swap', 8, true],
     stator: ['Twisted housing, five teeth inward', wedge(13, 10, 4, 6), 'sheet', 45, 5, 'swap', 13, true, '', null, undefined, true],
     gear: ['Straight gear, meshing teeth', FLANK, 'sheet', 0, 24, 'swap', 8, true],
+    hub: ['Straight gear with a hub, two layers', FLANK, 'sheet', 0, 24, 'swap', 8, true, '', null, undefined, false, [[8], [6, 0]]],
+    hub45: [
+      'Gear with 45° teeth and two hubs, three layers',
+      FLANK,
+      'sheet',
+      128,
+      16,
+      'swap',
+      8,
+      true,
+      '',
+      null,
+      undefined,
+      false,
+      [[4, 0], [8], [4, 0]]
+    ],
     ...facing('110', 6, 26, 224, tooth(6, 0.6305, 3.4, 6.5, 0.75, 0.3, 0.12), 'thin', 100),
     ...pillar('110', 7, 24, -9, duo(7, 24, 2, 4.6, 3.4, 7, 0.5, 3.6, 0.35, -9, U0 / RT2)),
     ...facing('111', 3, 43, 224, tooth(3, 1.287, 4.6, 6.5, 0, 0.27, 0.2), 'thin', 100),
@@ -222,8 +267,8 @@ const EXAMPLES = {
     ...pillar('112', 4, 18, -27, duo(4, 18, 0, 3.4, 3.4, 5, 0.25, 1.3, 0.35, -27, U0 / RT6))
   },
   100: {
-    thin: ['Rod, 9 atoms per repeat', disc(0, 0, 2), 'rod', 17],
-    thick: ['Rod, 15 atoms per repeat', disc(0, 1.08, 2.8), 'rod', 17],
+    thin: ['Rod, 9 atoms per crystal slice', disc(0, 0, 2), 'rod', 17],
+    thick: ['Rod, 15 atoms per crystal slice', disc(0, 1.08, 2.8), 'rod', 17],
     thread: ['Screw thread', CUBE, 'sheet', 42, 1, 'fill', 3],
     slanted: ['Slanted gear', CUBE, 'sheet', 10, 9, 'fill', 3],
     gear: ['Straight gear', CUBE, 'sheet', 0, 10, 'fill', 3],
@@ -232,8 +277,8 @@ const EXAMPLES = {
     ...pillar('110', 12, 30, -11, duo(12, 30, 0, 3.4, 3.4, 5, 0.25, 2.4, 0.35, -11, U0 / RT2))
   },
   111: {
-    thin: ['Rod, 14 atoms per repeat', disc(0, 0, 1.6), 'rod', 10],
-    thick: ['Rod, 20 atoms per repeat', disc(0.36, 0.72, 2.4), 'rod', 16],
+    thin: ['Rod, 14 atoms per crystal slice', disc(0, 0, 1.6), 'rod', 10],
+    thick: ['Rod, 20 atoms per crystal slice', disc(0.36, 0.72, 2.4), 'rod', 16],
     thread: ['Screw thread, trapezoid teeth', TRAP, 'sheet', 110, 1, 'swap', 4, false, '', null, '110'],
     slanted: ['Slanted gear, trapezoid teeth', TRAP, 'sheet', 28, 40, 'swap', 4, false, '', null, '110'],
     gear: ['Straight gear, trapezoid teeth', TRAP, 'sheet', 0, 40, 'swap', 4, false, '', null, '110'],
@@ -241,19 +286,34 @@ const EXAMPLES = {
     ...pillar('112', 6, 30, -13, duo(6, 30, 2.5, 4.6, 3.4, 5, 0, 1.3, 0.35, -13, U0 / RT6))
   }
 };
-const facingOf = e => e[10] || family(M.OUT[0]);
+const facingOf = (e, d = dir) => e[10] || family(M.DIRS[d].out[0]);
 // The opposite side faces outward, while the drawing stays as it is. Teeth that pointed outward then point inward.
 function turnInward() {
   const o = M.OUT[outward].map(v => -v).join();
   outward = M.OUT.findIndex(v => v.join() === o);
 }
+let lent = null;
 let flatRacks = false; // the example with two flat racks is shown
 function load(name) {
+  for (const e of document.querySelectorAll('.turned')) e.textContent = '';
   const e = EXAMPLES[dir][name] || EXAMPLES[dir].thin,
     [, fill, wrap, repeats, starts, patch, width, dressed, pair, two, , inward] = e,
     was = seat,
     before = new Map(sites);
   stow();
+  // Some examples bring their own crystals. The next one without goes back to the crystal chosen before.
+  const crystals = two?.crystals;
+  if (crystals) {
+    lent ??= { before: mat };
+    lent.now = crystals[0];
+    setMaterial(crystals[0]);
+  } else if (lent) {
+    if (mat === lent.now) setMaterial(lent.before);
+    lent = null;
+  }
+  tiers = null;
+  extrude = null;
+  lines = hidden = null;
   shape = name;
   $('wrap').value = lastWrap = wrap;
   outward = e[10] ? M.OUT.findIndex(v => family(v) === e[10]) : typeof fill === 'string' ? 1 : 0;
@@ -272,18 +332,13 @@ function load(name) {
   const list =
     typeof fill === 'string'
       ? M.buildRod(fill)
-      : FIELD.filter(p => (fill.local ? fill(dot(p, along) * U0, dot(p, out) * U0, s) : fill(...flat(p).map(v => v / size()))));
+      : FIELD.filter(p => Math.hypot(...flat(p)) < 45 * size()).filter(p =>
+          fill.local ? fill(dot(p, along) * U0, dot(p, out) * U0, s) : fill(...flat(p).map(v => v / size()))
+        );
   sites = new Map((wrap === 'rod' ? M.clean(list) : list).map(p => [p.join(), { p, el: 'C' }]));
   part = null;
   if (fill.drawn) for (const v of sites.values()) v.el = fill(...flat(v.p).map(v => v / size()));
-  if (dressed === true)
-    for (const v of sites.values()) {
-      const n = links(v.p);
-      v.el = n === 2 ? 'O' : n === 3 ? 'N' : 'C';
-    }
-  if (dressed === true)
-    for (const v of sites.values())
-      if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
+  if (dressed === true) dressUp();
   if (pair === 'racks') {
     $('rack').value = 'crossed';
     bench.aim = true;
@@ -300,6 +355,7 @@ function load(name) {
   if (wrap !== 'rod') {
     start = -Math.floor(width / 2);
     $('width').min = 1;
+    $('width').max = 24;
     $('width').value = width;
     $('shown').value = pair === 'nut' || pair === 'worm' ? 6 : two || pair === 'racks' ? 2 : 3;
     $('starts').min = -60;
@@ -308,10 +364,13 @@ function load(name) {
     oblique = true;
   }
   if (two) {
-    border = two.line;
-    $('side').value = 'in';
-    $('lost').value = two.lost;
-    $('stack').value = two.stack || 2;
+    lines = {
+      in: [two.line],
+      out: [],
+      want: { in: (two.stack || 2) - 1, out: 0 },
+      lost: { in: Array((two.stack || 2) - 1).fill(two.lost), out: [] },
+      mats: { in: crystals ? crystals.slice(1) : [], out: [] }
+    };
   }
   if (e[10] && wrap !== 'rod') {
     sort();
@@ -346,14 +405,43 @@ function load(name) {
       })
     );
   }
+  hidden = null; // the lattices start with the same drawing
+  if (e[12]) pile(e[12]);
   last[dir] = last[dir + ' ' + wrap] = seat;
+}
+// O where a site has two neighbours, N where it has three.
+function dressUp() {
+  for (const v of sites.values()) {
+    const n = links(v.p);
+    v.el = n === 2 ? 'O' : n === 3 ? 'N' : 'C';
+  }
+  for (const v of sites.values()) if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
+}
+// Layers of an example: [length, height in atom layers up to which its drawing is kept].
+function pile(spec) {
+  const whole = sites,
+    u = unit(M.OUT[outward]);
+  part = null;
+  tiers = {
+    at: spec.findIndex(([, top]) => top === undefined),
+    behind: -1,
+    cuts: [true, ...spec.map(() => true)],
+    list: spec.map(([length, top = Infinity]) => {
+      sites = new Map(
+        [...whole].filter(([, v]) => Math.round((dot(v.p, u) * M.U) / size() / 0.89175) <= top).map(([k, v]) => [k, { ...v }])
+      );
+      if (top < Infinity) dressUp();
+      return { length, sites, past: [], future: [] };
+    })
+  };
+  sites = whole;
 }
 // Writes the automatically placed N and O of a ring into the drawing. Otherwise they could end up elsewhere once the drawing is turned.
 function settle(ring) {
   for (const x of ring?.atoms || [])
     if (x.p) {
       const v = sites.get(column(x.p));
-      if (v && v.el !== x.el) sites.set(column(x.p), { ...v, el: x.el });
+      if (v && v.el !== x.role) sites.set(column(x.p), { ...v, el: x.role });
     }
   if (part)
     for (const [k, v] of sites)
@@ -381,7 +469,7 @@ function visit(wrap, f) {
   }
   const kind = shape.replace(/\d+$/, ''),
     fit = Object.entries(EXAMPLES[dir])
-      .filter(([, e]) => e[2] === wrap && facingOf(e) === f && !e[8])
+      .filter(([, e]) => e[2] === wrap && facingOf(e) === f && !e[8] && !e[9]?.crystals)
       .map(([k]) => k),
     best = fit.find(k => k.replace(/\d+$/, '') === kind) || fit.find(k => k.startsWith('gear')) || fit[0];
   if (best) return load(best);
@@ -404,10 +492,11 @@ function take(change) {
     future = [];
   }
   sites = new Map([...sites].filter(([, v]) => from === 'rod' || now !== 'rod' || !part || inStripe(v.p)));
+  if (now === 'rod') tiers = null;
   wanted = { ...wanted };
   seat = keyNow();
   lastWrap = now;
-  border = null;
+  lines = hidden = null;
   refit = true;
   $('starts').min = -60;
   $('starts').max = 60;
@@ -422,7 +511,7 @@ function take(change) {
    Opposite ⟨1 1 0⟩ directions across a ⟨1 1 1⟩ rod are always mirror images. */
 function turnTo(to) {
   sort();
-  if (sys && !stale && built === sites) settle(sys);
+  if (profile && !stale && built === sites) settle(profile);
   const o = M.OUT[outward],
     O = M.OUT[to],
     A = M.AXIS,
@@ -474,10 +563,18 @@ function turnTo(to) {
   const { R, t, c, flip } = tries[0],
     inside = new Set(part ? [...sites.keys()].filter(k => inStripe(sites.get(k).p)) : []),
     move = p => M.reduce(add(R(p), t)).q;
-  const all = [sites, ...past, ...future].map(m => [...m].map(([k, v]) => [inside.has(k), { ...v, p: move(v.p) }]));
+  const others = tiers ? tiers.list.filter((t, i) => i !== tiers.at) : [];
+  for (const t of others) for (const [k, v] of t.sites) if (inStripe(v.p)) inside.add(k);
+  // The parts of each lattice's sketch that the lines hide move along.
+  const rests = [hidden, ...others.map(t => t.hidden)].map(h =>
+    eachHidden(h, (m, i) => [...m.values()].map(v => [M.homeIn(v.p, periodOf(i)).l === 0, { ...v, p: move(v.p) }]))
+  );
+  const all = [sites, ...past, ...future, ...others.map(t => t.sites)].map(m =>
+    [...m].map(([k, v]) => [inside.has(k), { ...v, p: move(v.p) }])
+  );
   outward = to;
   if (isSheet()) start = (flip ? -(start + w) : start) + c;
-  if (border !== null) border += dot(t, O);
+  if (lines) lines = { ...lines, in: lines.in.map(v => v + dot(t, O)), out: lines.out.map(v => v + dot(t, O)) };
   sites = new Map();
   sort(); // new borders
   const maps = all.map(l => {
@@ -487,11 +584,35 @@ function turnTo(to) {
       if (mine || (part && inStripe(v.p))) {
         const k = column(v.p);
         if (mine || !m.has(k)) m.set(k, { ...v, p: k.split(',').map(Number) });
+        // A mirrored border slice moves to the other side. It also stays where it was, for a stripe that gets wider later.
+        if (k !== v.p.join() && !m.has(v.p.join())) m.set(v.p.join(), v);
       }
     return m;
   });
   sites = maps[0];
-  future = maps.slice(1 + past.length);
+  const turned = rests.map(h =>
+    eachHidden(
+      h,
+      (l, i) =>
+        new Map(
+          // Inside the stripe wins where two end up in one place.
+          l
+            .sort((a, b) => a[0] - b[0])
+            .flatMap(([mine, v]) => {
+              const p = mine ? M.homeIn(v.p, periodOf(i)).q : v.p;
+              return mine
+                ? [
+                    [v.p.join(), v],
+                    [p.join(), { ...v, p }]
+                  ]
+                : [[v.p.join(), v]];
+            })
+        )
+    )
+  );
+  hidden = turned[0];
+  others.forEach((t, i) => Object.assign(t, { sites: maps.at(i - others.length), hidden: turned[i + 1], past: [], future: [] }));
+  future = maps.slice(1 + past.length, maps.length - others.length);
   past = maps.slice(1, 1 + past.length);
   refit = true;
 }
@@ -509,16 +630,35 @@ function face(to) {
   }
   update();
 }
-const DESK = ['wrap', 'width', 'starts', 'shown', 'patch', 'side', 'lost', 'stack'];
-const pack = () => ({ sites, past, future, outward, start, wanted, border, ...Object.fromEntries(DESK.map(i => [i, $(i).value])) });
+let kept45 = 0;
+const DESK = ['wrap', 'width', 'starts', 'shown', 'patch', 'lost'];
+const pack = () => ({
+  sites,
+  past,
+  future,
+  outward,
+  start,
+  wanted,
+  lines: lines && copyLines(lines),
+  hidden,
+  extrude,
+  tiers: packTiers(),
+  ...Object.fromEntries(DESK.map(i => [i, $(i).value]))
+});
 const unpack = d => {
-  ({ sites, past, future, outward, start, wanted, border = null } = d);
-  if (d.side === 'both') d.side = 'in';
-  $('stack').value = 2;
+  ({ sites, past, future, outward, start, wanted, tiers = null, hidden = null, extrude = null } = d);
+  lines = d.lines?.want ? copyLines(d.lines) : Design.oldLines(d.side, d.border, d.stack);
+  if (tiers) tiers = packTiers();
   $('width').min = 1;
+  $('width').max = Math.max(24, d.width || 0);
   $('starts').min = -60;
   $('starts').max = 60;
   for (const i of DESK) if (d[i] !== undefined) $(i).value = d[i];
+  if (lines && !lines.lost?.in.length && !lines.lost?.out.length)
+    lines.lost = {
+      in: lines.in.concat(Array(lines.want.in).fill(0)).map(() => +d.lost || 1),
+      out: lines.out.concat(Array(lines.want.out).fill(0)).map(() => +d.lost || 1)
+    };
   refit = true;
 };
 // Number of drawn neighbours of a site. Inside the stripe its repeats count too.
@@ -536,7 +676,7 @@ function beside(p) {
 }
 const inStripe = p => {
   if (part.vec.second) return M.home(p, part.vec).l === 0;
-  const k = M.reduce(p, part.step).k;
+  const k = dot(p, part.step) / dot(part.step, part.step);
   return k >= part.start && k < part.start + part.width;
 };
 // Lengths of this crystal compared with diamond. Shapes and brush follow it, so the drawing stays the same.
@@ -547,33 +687,152 @@ function setMaterial(name) {
   COLOUR = LOOKS[name];
   relabel();
 }
+// Element buttons for the crystal of the active lattice.
+function showElements() {
+  const own = crystalOf(active),
+    called = M.MATERIALS[own].names,
+    text = ['C', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
+      .map(
+        (e, i) =>
+          `<button data-el="${e}"${i > 2 ? ` class="odd" title="${i > 6 ? `Sparse ${called[e]} in ${CRYSTAL[own]}, keeps four bonds` : `${called[e]} fits the bond lengths of ${CRYSTAL[own]} less well`}"` : ''} aria-pressed="${e === element}"><i style="background:${css(LOOKS[own][e])}"></i>${called[e]}</button>`
+      )
+      .join('');
+  if ($('elements').shows !== text) $('elements').innerHTML = $('elements').shows = text;
+}
+// The own atom, N or O of all crystals in the part, such as Ge/Si.
+const said = el => {
+  const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a);
+  return [...new Set(all.map(i => crystalOf(i)))].map(c => M.MATERIALS[c].names[el]).join('/');
+};
+/* Drawn atoms when a lattice becomes another crystal. The own atom and its two best replacements become those of the new crystal, all others stay the elements they are.
+   N and P of diamond both become P in silicon, and that P becomes N in diamond. Then only undo leads back. was: crystal of every lattice before the change. */
+let turnedText = '';
+const role = (el, from, to) => ('CNO'.includes(el) ? el : to.letter(from.names[el]));
+function convert(was) {
+  const seen = new Map();
+  const turn = (m, lattice) =>
+    m &&
+    new Map(
+      [...m].map(([k, v]) => {
+        const i = lattice(v),
+          [from, to] = [M.MATERIALS[was[i] ?? crystalOf(i)], M.MATERIALS[crystalOf(i)]];
+        if (from === to) return [k, v];
+        const el = role(v.el, from, to);
+        if (v.el !== 'C') seen.set([i, v.el].join(), { from: from.names[v.el], to: to.names[el], back: role(el, to, from) === v.el });
+        return [k, { ...v, el }];
+      })
+    );
+  const all = o => ({
+    sites: turn(o.sites, v => (isSteps() && lines ? bandOf(v.p, lines) : 0)),
+    hidden: o.hidden && Object.fromEntries(Object.entries(o.hidden).map(([i, m]) => [i, turn(m, () => +i)]))
+  });
+  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, all(t));
+  ({ sites, hidden } = all({ sites, hidden }));
+  const list = [...seen.values()],
+    said = [...new Set(list.map(o => (o.from === o.to ? `${o.from} stayed ${o.to}` : `${o.from} became ${o.to}`)))].sort(),
+    lossy = list.some(o => !o.back);
+  turnedText = list.length
+    ? `Drawn atoms: ${said.join(', ')}. ${lossy ? 'Changing back does not restore all of them. Undo does.' : 'Changing back restores the drawing.'}`
+    : '';
+}
+function sayTurned(id) {
+  for (const e of document.querySelectorAll('.turned')) e.textContent = '';
+  $(id).textContent = turnedText;
+}
+const crystalsNow = () => Object.fromEntries([0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].map(i => [i, crystalOf(i)]));
+// Everything that names crystals: one for the whole part, or one for each lattice.
+function showCrystals() {
+  const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a),
+    crystals = [...new Set(all.map(i => crystalOf(i)))],
+    mixed = crystals.length > 1;
+  if (!all.includes(active)) active = 0;
+  document.querySelectorAll('[data-mat]').forEach(b => b.setAttribute('aria-pressed', !mixed && b.dataset.mat === mat));
+  $('mixed').hidden = !mixed;
+  $('mixed').textContent = `${listed(all.map(i => CRYSTAL[crystalOf(i)]))}, from the outside in. A button here changes all lattices.`;
+  $('activeRow').hidden = !mixed;
+  if (mixed)
+    $('activeRow').innerHTML =
+      'Draw in lattice ' +
+      all.map(i => `<button data-active="${i}" aria-pressed="${i === active}">${numbered(i)} ${CRYSTAL[crystalOf(i)]}</button>`).join(' ');
+  document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
+  const t = {
+    swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,
+    fill: `2 H or 3 H sharing an empty ${said('C')} site, ${said('O')} or ${said('N')} fills it`
+  };
+  for (const o of $('patch').options) if (t[o.value] && o.textContent !== t[o.value]) o.textContent = t[o.value];
+}
+// The brush draws in one lattice at a time, with the elements of its crystal. The own atom and its two best replacements turn into those of the new crystal, any other element stays the same.
+function activate(i) {
+  const [from, to] = [active, i].map(q => M.MATERIALS[crystalOf(q)]);
+  if (!'CNO'.includes(element)) element = to.letter(from.names[element]);
+  active = i;
+  showElements();
+  showCrystals();
+  sketch();
+}
 function relabel() {
-  const { C, N, O } = names,
-    dot = (e, t) => `<span><i style="${e}"></i>${t}</span>`,
+  const dot = (e, t) => `<span><i style="${e}"></i>${t}</span>`,
     abc =
       dir === '111'
         ? ['A', 'B', 'C']
             .map((t, i) => dot(`background:#7b8492;width:${[15, 11, 7][i]}px;height:${[15, 11, 7][i]}px`, 'layer ' + t))
             .join('')
         : '';
-  document.querySelectorAll('[data-mat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mat === mat));
   $('key').innerHTML =
     [...new Set(M.OUT.map(family))].map(f => dot(`background:${FAMILY[f]};border-radius:2px`, `${miller(f)} outward`)).join('') +
     dot('background:radial-gradient(#fff 28%,#7b8492 32%)', 'placed to avoid H overlap') +
     dot('border:2px dashed #7b8492', 'left out') +
-    dot('border:2px solid #2a7f5f;background:#cfe8dc', 'separate piece') +
     dot('border:2.5px solid #d01c8b', 'floppy chain') +
     abc;
-  $('elements').innerHTML = ['C', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
-    .map(
-      (e, i) =>
-        `<button data-el="${e}"${i > 2 ? ` class="odd" title="${i > 6 ? `Sparse ${names[e]} in ${CRYSTAL[mat]}, keeps four bonds` : `${names[e]} fits the bond lengths of ${CRYSTAL[mat]} less well`}"` : ''} aria-pressed="${e === element}"><i style="background:${css(COLOUR[e])}"></i>${names[e]}</button>`
-    )
-    .join('');
-  document.querySelectorAll('.rep').forEach(e => (e.textContent = `${N} and ${O}`));
-  const t = { swap: `H, clashing ${C} becomes ${N} or ${O}`, fill: `H, ${O} or ${N} on empty ${C} sites` };
-  for (const o of $('patch').options) if (t[o.value]) o.textContent = t[o.value];
+  showElements();
+  showCrystals();
 }
+// All places to draw on, out to a distance of r Å in diamond, and as many in the other crystals. They are made anew when a drawing needs more.
+function growField(r) {
+  if (!(fields[dir]?.r >= r)) {
+    const field = M.columns([0, 0, 0], r * size()),
+      links = field.filter(p => M.sublattice(p) === 0).flatMap(p => M.neighbours(p).map(q => [p, q]));
+    for (const p of [...field, ...links.flat()])
+      if (!p.k) {
+        p.f = flat(p).map(v => v / M.U);
+        p.q = M.reduce(p).q;
+        p.k = p.q.join();
+      } // for quick drawing
+    fields[dir] = { r, field, links };
+    placedFor = '';
+  }
+  ({ field: FIELD, links: LINKS } = fields[dir]);
+}
+// All examples of all rod directions. The value is the name, for other directions than the present one with the direction in front.
+function listExamples() {
+  const all = Object.keys(DIRNAME).flatMap(d => Object.entries(EXAMPLES[d]).map(([k, e]) => ({ d, k, e }))),
+    kind = ({ e }) => (e[8] ? 0 : e[9]?.crystals ? 1 : e[12] ? 2 : 3),
+    group = (t, l) =>
+      l.length
+        ? `<optgroup label="${t}">${l.map(({ d, k, e }) => `<option value="${d === dir ? k : d + ':' + k}">${e[0]}</option>`).join('')}</optgroup>`
+        : '';
+  $('preset').innerHTML =
+    '<option value="">Choose …</option>' +
+    ['Moving pairs', 'Different crystals in one gear', 'Layers along the extrusion, hubs']
+      .map((t, i) =>
+        group(
+          t,
+          all.filter(o => kind(o) === i)
+        )
+      )
+      .join('') +
+    Object.keys(DIRNAME)
+      .flatMap(d =>
+        [...new Set(M.DIRS[d].out.map(family))].map(f =>
+          group(
+            `Rod along ${DIRNAME[d]}, ${miller(f)} outward`,
+            all.filter(o => o.d === d && kind(o) === 3 && facingOf(o.e, d) === f)
+          )
+        )
+      )
+      .join('');
+}
+const DIRNAME = { 110: '⟨1 1 0⟩', 100: '⟨1 0 0⟩', 111: '⟨1 1 1⟩' };
 // Rod direction. Every direction keeps its own drawing and settings.
 function go(name, wrap) {
   stow();
@@ -582,17 +841,7 @@ function go(name, wrap) {
   const d = M.use(dir);
   RIGHT = unit(d.right);
   UP = unit(d.up);
-  if (!fields[dir]) {
-    const field = M.columns([0, 0, 0], 45 * size());
-    fields[dir] = [field, field.filter(p => M.sublattice(p) === 0).flatMap(p => M.neighbours(p).map(q => [p, q]))];
-  }
-  [FIELD, LINKS] = fields[dir];
-  if (!FIELD[0].k)
-    for (const p of [...FIELD, ...LINKS.flat()]) {
-      p.f = flat(p).map(v => v / M.U);
-      p.q = M.reduce(p).q;
-      p.k = p.q.join();
-    } // for quick drawing
+  growField(100);
   document.querySelectorAll('[data-out]').forEach(b => b.remove());
   $('draw').insertAdjacentHTML(
     'beforeend',
@@ -608,29 +857,15 @@ function go(name, wrap) {
   part = null;
   relabel();
   $('seen').textContent = `Cross-section, seen along [${dir.split('').join(' ')}]`;
-  const list = Object.entries(EXAMPLES[dir]),
-    item = ([k, e]) => `<option value="${k}">${e[0]}</option>`,
-    group = (t, l) => (l.length ? `<optgroup label="${t}">${l.map(item).join('')}</optgroup>` : '');
-  $('preset').innerHTML =
-    '<option value="">Examples</option>' +
-    group(
-      'Moving pairs',
-      list.filter(([, e]) => e[8])
-    ) +
-    [...new Set(M.OUT.map(family))]
-      .map(f =>
-        group(
-          `${miller(f)} outward`,
-          list.filter(([, e]) => !e[8] && facingOf(e) === f)
-        )
-      )
-      .join('');
+  listExamples();
   if (!wrap && last[dir]) return openDrawing(last[dir]);
   if (wrap && last[dir + ' ' + wrap]) return openDrawing(last[dir + ' ' + wrap]);
   sites = new Map();
   past = [];
   future = [];
-  border = null;
+  lines = hidden = null;
+  extrude = null;
+  tiers = null;
   const fits = k => EXAMPLES[dir][k] && (!wrap || EXAMPLES[dir][k][2] === wrap);
   load(fits(shape) ? shape : Object.keys(EXAMPLES[dir]).find(k => fits(k) && (k === 'gear' || k.startsWith('step'))) || 'thin');
 }

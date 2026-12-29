@@ -15,7 +15,12 @@ const phone = async (check, hash) => {
 
 const analyses = async check => {
   const { browser, page, errors } = await open();
-  for (const [value, heading] of [['len', 'analysis 2'], ['lone', 'analysis 1'], ['out', ''], ['ang', '']]) {
+  for (const [value, heading] of [
+    ['len', 'analysis 2'],
+    ['lone', 'analysis 1'],
+    ['out', ''],
+    ['ang', '']
+  ]) {
     await page.selectOption('#colour', value);
     await page.waitForTimeout(1500);
     const shown = await page.isVisible('#morse');

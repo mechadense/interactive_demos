@@ -16,11 +16,13 @@ function fileText(kind, name = 'relaxed') {
     { atoms, bonds } = structure(name),
     title = bed
       ? `Straight ${CRYSTAL[mat]} ${sys.vec ? 'rack' : 'rod'}, along ${dir}, relaxed${rack?.best ? '. Two racks, placed as rigid bodies' : ''}`
-      : `Strained ${CRYSTAL[mat]} ring, rod along ${dir}, ${sys.N} repeats${sys.vec ? `, ${$('starts').value} starts` : ''}`,
+      : sys.block
+        ? `Strained ${CRYSTAL[mat]} gear, rod along ${dir}, ${sys.N} teeth, layers of ${tiers.list.map(t => t.length).join(' and ')} crystal slices, ends relaxed`
+        : `Strained ${CRYSTAL[mat]} ring, rod along ${dir}, ${sys.N} crystal slices${sys.vec ? `, ${$('starts').value} starts` : ''}`,
     open = bed
       ? ''
       : sys.vec
-        ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + names.H + ', ' + names.N + ' and ' + names.O + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} repeats around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
+        ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + names.H + ', ' + names.N + ' and ' + names.O + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} crystal slices around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
         : '';
   return molText(kind, title, open, atoms, bonds);
 }
@@ -58,7 +60,7 @@ shot.textContent = 'Save picture (JPEG)';
 document.addEventListener(
   'pointerdown',
   e => {
-    if (e.target !== shot) shot.hidden = true;
+    if (e.target !== shot && !shot.hidden) shot.hidden = true;
   },
   true
 );
@@ -126,14 +128,15 @@ for (const box of ['export', 'exportFlat'])
   });
 // The small file with only the drawing and its settings, see design.js.
 const designNow = () => {
-  const p = pack();
+  const p = pack(),
+    mine = m => new Map([...m].filter(([, v]) => !part || inStripe(v.p)));
   return {
     mat,
     dir,
     inner: pointsInNow(),
     clash: $('clash').value,
     single: $('single').checked,
-    design: { ...p, sites: new Map([...sites].filter(([, v]) => !part || inStripe(v.p))) }
+    design: { ...p, sites: mine(sites), tiers: p.tiers && { ...p.tiers, list: p.tiers.list.map(t => ({ ...t, sites: mine(t.sites) })) } }
   };
 };
 function pick(input, use) {
