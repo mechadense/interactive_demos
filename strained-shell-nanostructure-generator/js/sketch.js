@@ -1055,7 +1055,7 @@ function toast(text) {
 // others: also the drawings of the other layers, which only a change of crystal touches.
 const snapshot = others =>
   Object.assign(new Map(sites), {
-    hold: { lines, hidden, base: basis(), others: others && tiers?.list.map(({ sites, hidden }) => ({ sites, hidden })) }
+    hold: { lines, hidden, base: basis(), others: others && tiers?.list.map(t => ({ t, sites: t.sites, hidden: t.hidden })) }
   });
 const remember = others => {
   past.push(snapshot(others));
@@ -1068,11 +1068,15 @@ const step = (from, to) => {
     sites = from.pop();
     const { base: then, others } = sites.hold || {};
     if (then && then.mat !== mat) {
+      const was = crystalsNow(),
+        own = sites;
       setMaterial(then.mat);
+      convert(was); // for layers that are newer than this step
+      sites = own;
       refit = true;
     }
-    if (others && tiers?.list.length === others.length)
-      for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, others[i]);
+    for (const { t, sites, hidden } of others || [])
+      if (tiers?.list.includes(t) && t !== tiers.list[tiers.at]) Object.assign(t, { sites, hidden });
     if (sites.hold && isSteps()) {
       const { base } = sites.hold;
       ({ lines, hidden } = sites.hold);

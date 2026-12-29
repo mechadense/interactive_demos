@@ -10,13 +10,14 @@ function infoFlat(m) {
     ['Bond stretch', `${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}`],
     ['Bond angles', `${deg(m.lo)} to ${deg(m.hi)}`],
     ...(straight.life ? [[`Weakest bond at ${$('temp').value} K`, straight.life]] : []),
-    ['Length along the rod', len(at(1, 0), S.cell[0])],
+    [S.block ? 'Length around the ring' : 'Length along the rod', len(at(1, 0), S.cell[0])],
     ...(S.vec && !S.loose ? [['Width of a stripe', len(at(0, 1), S.cell[1])]] : []),
     ['Strain energy', (E / heavy).toFixed(2) + ' eV per heavy atom'],
     ['Added by bending', `${((rel.E - E) / heavy).toFixed(3)} eV per heavy atom`]
   ];
   $('flatInfo').innerHTML =
-    rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('') + (done ? '' : '<dt>Relaxation stopped early</dt><dd></dd>');
+    rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('') +
+    (done ? '' : `<dt>${S.block ? 'Still relaxing' : 'Relaxation stopped early'}</dt><dd></dd>`);
 }
 function info(name, m, rel) {
   const T = +$('temp').value;
@@ -190,7 +191,15 @@ function benchView() {
     l = Math.hypot(s, y),
     two = !!rack?.best && bench.along,
     side = two || rack?.best ? 0.05 : 0.25,
-    f = unit(world(!sys.vec ? [0.5, 0.3, 0.8] : [two ? 0.07 : rack?.best ? 0.75 : 0.38, s / l - (side * y) / l, y / l + (side * s) / l])),
+    f = unit(
+      world(
+        sys.block
+          ? [0.38, 0.25, 1]
+          : !sys.vec
+            ? [0.5, 0.3, 0.8]
+            : [two ? 0.07 : rack?.best ? 0.75 : 0.38, s / l - (side * y) / l, y / l + (side * s) / l]
+      )
+    ),
     r = unit(cross(sys.F.u, f));
   Object.assign(bench, { cam: [r, cross(f, r), f], zoom: two ? 1 : 1.2, shift: [0, 0] });
 }

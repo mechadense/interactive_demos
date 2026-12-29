@@ -460,7 +460,7 @@ function rackUp() {
   rack = null;
   slid = 0;
   const mirror = $('rack').value === 'parallel',
-    on = $('rack').value && isSheet() && sys && straight,
+    on = $('rack').value && isSheet() && !tiers && sys && straight,
     text = $('rackOut');
   $('slide').disabled = $('profile').disabled = true;
   text.textContent = $('rackFeel').textContent = '';

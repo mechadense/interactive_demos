@@ -157,7 +157,7 @@ function pick(input, use) {
 }
 function showDesign(o) {
   $('clash').value = o.clash;
-  $('single').checked = o.single;
+  $(o.single ? 'single' : 'singleOff').checked = true;
   openPart(o);
 }
 $('saveDesign').onclick = () => {

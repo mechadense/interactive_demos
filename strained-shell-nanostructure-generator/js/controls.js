@@ -12,7 +12,7 @@ const update = () => {
     });
   }
 };
-for (const id of ['wrap', 'width', 'starts', 'shown', 'repeats', 'patch', 'clash', 'ends', 'even', 'single'])
+for (const id of ['wrap', 'width', 'starts', 'shown', 'repeats', 'patch', 'clash', 'ends', 'even', 'single', 'singleOff'])
   $(id).addEventListener('input', update);
 for (const id of ['colour', 'temp'])
   $(id).addEventListener('input', () => {
