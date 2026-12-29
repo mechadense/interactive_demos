@@ -42,7 +42,7 @@ const drawings = async check => {
   for (const name of ['gear', 'thread', 'step']) {
     await page.click('[data-cell="rod 110"]');
     await page.click('[data-mat=C]');
-    await page.selectOption('#preset', name);
+    await page.evaluate(k => openExample(dir, k), name);
     await page.waitForTimeout(2500);
     const before = await look();
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveDesign')]);

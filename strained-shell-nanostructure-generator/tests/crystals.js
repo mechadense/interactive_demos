@@ -10,11 +10,15 @@ run(async check => {
     await page.selectOption(id, value);
     await rest();
   };
+  const example = async name => {
+    await page.evaluate(k => openExample(dir, k), name);
+    await rest();
+  };
   const energy = () => page.evaluate(() => rel.E / sys.atoms.length);
   const elements = () => page.evaluate(() => [...new Set(sys.atoms.map(a => names[a.el]))].sort().join());
   const moved = () => page.evaluate(() => [0, -1].map(i => (fiberAt(i), fibers.all[i].moved)));
   await page.click('[data-cell="steps 110"]');
-  await pick('#preset', 'step');
+  await example('step');
   const pure = {};
   for (const m of ['Si', 'C']) {
     await page.click(`[data-mat="${m}"]`);
@@ -36,7 +40,7 @@ run(async check => {
   check('far apart crystals are reported', /Design limit/.test(await page.textContent('#stepInfo')));
 
   // Another crystal and back leaves the drawing as it was.
-  await pick('#preset', 'step');
+  await example('step');
   const drawn = () => page.evaluate(() => JSON.stringify([...sites].map(([k, v]) => k + v.el).sort()));
   const before = await drawn();
   await pick('[data-crystal="-1"]', 'Ge');
@@ -66,7 +70,7 @@ run(async check => {
   await page.click('#undo');
   await rest();
   check('undo does', (await drawn()) === withP && (await page.evaluate(() => mat)) === 'C');
-  await pick('#preset', 'mixed');
+  await example('mixed');
   // The brush draws in one lattice at a time.
   const buttons = () => page.evaluate(() => active + $('elements').textContent.slice(0, 4)),
     size = await page.evaluate(() => sites.size);
@@ -109,11 +113,11 @@ run(async check => {
     return [was, say()];
   });
   check('save and load', same[0] === same[1], same.join('\n'));
-  await pick('#preset', 'mixed');
+  await example('mixed');
   await pick('[data-crystal="0"]', 'Si');
   check('germanium outside takes strain away', both < 0.9 * (await energy()), `${both} ${await energy()}`);
 
-  await pick('#preset', 'foil');
+  await example('foil');
   await page.waitForFunction(() => rel.done && !easeOn, null, { timeout: 40000 });
   const thin = await page.evaluate(() => Math.max(...M.measure(sys, rel.X).stretch));
   check('two slices of silicon on diamond hold', thin < 0.08, String(thin));
@@ -122,7 +126,7 @@ run(async check => {
   check('endless they do not', (await page.evaluate(() => Math.max(...M.measure(sys, rel.X).stretch))) > 0.1);
   await page.click('#finite');
   await rest();
-  await pick('#preset', 'mixed');
+  await example('mixed');
   await page.click('#finite');
   await rest();
   check('a long part gets a length that can be computed', await page.evaluate(() => !!sys?.block && $('noRing').hidden));
@@ -133,10 +137,10 @@ run(async check => {
   );
   check('finite part', await page.evaluate(() => !!sys.block && tiers.list.length === 1));
   await page.click('[data-mat="C"]');
-  await pick('#preset', 'mixed');
-  await pick('#preset', 'step');
+  await example('mixed');
+  await example('step');
   check('the next example has the crystal from before', (await text()).startsWith('C,C'), await text());
-  await pick('#preset', 'twist');
+  await example('twist');
   await pick('[data-crystal="0"]', 'Ge');
   await pick('[data-crystal="-1"]', 'Si');
   check('slanted teeth', await page.evaluate(() => rel.done && Math.max(...M.measure(sys, rel.X).stretch) < 0.12));

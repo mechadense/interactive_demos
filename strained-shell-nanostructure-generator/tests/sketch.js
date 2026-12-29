@@ -15,7 +15,7 @@ run(async check => {
   const rest = () => page.waitForTimeout(700);
   const load = async (key, name) => {
     await page.click(`[data-cell="${key}"]`);
-    await page.selectOption('#preset', name);
+    await page.evaluate(k => openExample(dir, k), name);
     await rest();
   };
   await load('rod 110', 'step');

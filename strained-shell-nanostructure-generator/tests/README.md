@@ -11,6 +11,7 @@ They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev)
 | `node tests/sketch.js` | Number fields, separate pieces, extrusion length |
 | `node tests/lines.js` | Several lattices: transition lines, what each lattice keeps of its sketch, neutral fibers. `1` and `2` run one half each. |
 | `node tests/crystals.js` | Lattices of different crystals in one gear |
+| `node tests/gallery.js` | Every example has a picture in the gallery, and a click loads it |
 | `node tests/page.js` | Phone width, diagrams of the analyses, films of a break, saved drawings and pictures |
 
 `md-test.js` is the molecular dynamics run behind the table under "Survival times". It needs Node.js only.
