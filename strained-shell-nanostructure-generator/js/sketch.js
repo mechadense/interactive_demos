@@ -165,16 +165,20 @@ function sketchTo(id, repeats) {
     dots[o.v && !o.ring ? 3 : o.ring ? (o.ring === 'C' ? 1 : 2) : 0].push([p, at, o]);
   }
   const back = tiers?.behind && drawingOf(tiers.at + tiers.behind); // the layer next to this one, muted
-  if (back) {
+  if (back && part) {
     g.fillStyle = '#c9def2';
-    for (const p of FIELD) {
-      const at = X(p),
-        k = repeats ? column(p) : p.k;
-      if (!visible(at) || !back.has(k) || (!repeats && !inside(p.q))) continue;
-      g.beginPath();
-      g.arc(...at, 0.62 * dotted, 0, 7);
-      g.fill();
-    }
+    const i = tiers.at + tiers.behind,
+      W = part.vec.map(v => v / M.U),
+      put = placer(stripeIn(i)),
+      list = asLayer(i, () => [...back.values()].filter(v => inStripe(v.p)).map(v => put(v.p, M.layer(v.p, part.vec))));
+    for (const c of list)
+      for (let k = repeats ? -5 : 0; k <= (repeats ? 5 : 0); k++) {
+        const at = X({ g: add(c, flat(W), k) });
+        if (!visible(at)) continue;
+        g.beginPath();
+        g.arc(...at, 0.62 * dotted, 0, 7);
+        g.fill();
+      }
   }
   if (dir !== '111') {
     // Empty places, all in one go.
@@ -404,12 +408,12 @@ const lostTo = (i, l = lines) => {
   sizeOf = i => M.MATERIALS[crystalOf(i)].a / M.MATERIALS[mat].a,
   fiberShare = (i, w = +$('width').value) => ((w - lostTo(i)) / w) * sizeOf(i);
 // Slanted teeth: whole slices by which lattice i shifts along the rod per tooth, and the exact value that would fit without skew.
-const alongExact = (s, i) =>
-    M.alongFor((s.width - lostTo(i)) / s.width, wanted.steps || 0, M.turns(M.OUT[outward], s.vec, +$('starts').value)),
-  alongNow = (s, i) => Math.max(1 - M.REACH, Math.min(M.REACH - 1, Math.round(alongExact(s, i)))) || 0,
-  steepness = w => Math.max(0, ...[-lines.want.in, lines.want.out].map(i => Math.abs(1 - ((w - lostTo(i)) / w) ** 2)));
+const alongExact = (s, i, l = lines) =>
+    M.alongFor((s.width - lostTo(i, l)) / s.width, wanted.steps || 0, M.turns(M.OUT[outward], s.vec, +$('starts').value)),
+  alongNow = (s, i, l = lines) => Math.max(1 - M.REACH, Math.min(M.REACH - 1, Math.round(alongExact(s, i, l)))) || 0,
+  steepness = w => Math.max(0, ...allLines().flatMap(l => [-l.want.in, l.want.out].map(i => Math.abs(1 - ((w - lostTo(i, l)) / w) ** 2))));
 // The narrowest stripe whose innermost lattice still has two slices per tooth, or three with several lattices.
-const narrowest = () => (lines?.want.in || 0) + ((lines?.want.in || 0) > 1 ? 3 : 2);
+const narrowest = () => Math.max(2, ...allLines().map(l => l.want.in + (l.want.in > 1 ? 3 : 2)));
 let levels = null; // heights of all atom layers, kept for the present field and direction
 const heights = () => {
   if (levels?.of !== FIELD || levels.out !== M.OUT[outward])
@@ -424,15 +428,21 @@ const SIDES = { in: -1, out: 1 },
 // Bonds cross a line where the slices are less than a quarter apart.
 function second(s) {
   const out = M.OUT[outward],
-    all = linesOf();
+    all = allLines().flatMap(l => linesOf(l));
   growField(Math.min(FARTHEST, ((Math.max(0, ...all.map(l => Math.abs(l.line))) / Math.hypot(...out)) * M.U) / size() + 25));
+  lined(lines, s, s.vec);
+}
+// The stripe with the lines l, by default as a copy.
+function lined(l, s = part, vec = Object.assign([...s.vec], { from: s.vec.from })) {
+  const all = linesOf(l);
   M.withSecond(
-    s.vec,
+    vec,
     s.step,
-    out,
-    all.map(l => ({ ...l, lost: lostTo(l.index), along: alongNow(s, l.index), mat: crystalOf(l.index) }))
+    M.OUT[outward],
+    all.map(o => ({ ...o, lost: lostTo(o.index, l), along: alongNow(s, o.index, l), mat: crystalOf(o.index, l) }))
   );
-  for (let q = s.vec.second; q; q = q.next) q.f = 1 / q.ratio;
+  for (let q = vec.second; q; q = q.next) q.f = 1 / q.ratio;
+  return vec;
 }
 // Places lines that have no place yet: the first one where it is balanced, every further one a ring distance beyond the last. list: what is drawn in the stripe.
 // main: height of the neutral fiber of the first lattice, if it is known.
@@ -523,7 +533,9 @@ function clearGap(aim, i, j, planes) {
 }
 function fillRests() {
   hidden ??= restOf(sites);
-  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) t.hidden ??= restOf(t.sites);
+  // Older drawings have one set of lines for all layers.
+  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) t.lines ??= copyLines(lines);
+  eachOther(t => (t.hidden ??= restOf(t.sites)));
 }
 // The next gap between atom layers.
 function beyond(line, way) {
@@ -580,33 +592,56 @@ function reveal(sites, rest, before, after, d = 0) {
    Teeth, slant and all lines stay. With slanted teeth the ring size changes a little, because it follows the primary lattice. `first` counts these moves for undo. */
 let first = 0;
 const basis = () => ({ mat, first, start, width: $('width').value, steps: wanted.steps });
+// Number of the lattice in another layer that is the same crystal as lattice d of the open one, or undefined.
+const sameIn = (l, d, open = lines) =>
+  [0, ...linesOf(l).map(o => o.index)].find(
+    i => lostTo(i, l) === lostTo(d, open) && crystalOf(i, l) === crystalOf(d, open) && !(i && Math.sign(i) !== Math.sign(d))
+  );
+const canLead = d => allLines().every(l => sameIn(l, d) !== undefined);
 function rebase(d, keep) {
   const next = lattices().find(q => q.index === d),
     lost = lostTo(d),
-    [near, far] = d < 0 ? ['in', 'out'] : ['out', 'in'];
-  const crystals = { in: lines.in.map((_, k) => crystalOf(-k - 1)), out: lines.out.map((_, k) => crystalOf(k + 1)) },
-    was = mat;
+    was = mat,
+    to = crystalOf(d),
+    open = lines;
   wanted = { ...wanted, steps: Math.max(0, (wanted.steps || 0) + M.turns(M.OUT[outward], part.vec, +$('starts').value) * next.along) };
+  eachOther(t => {
+    const l = copyLines(lines),
+      n = sameIn(l, d, open);
+    renumber(l, n, true, was);
+    Object.assign(t, reveal(t.sites, t.hidden, lines, l, n), { lines: l, past: [], future: [] });
+  });
   $('width').max = Math.max(24, part.width - lost);
   $('width').value = part.width - lost;
   start += lost / 2; // the middle of the stripe stays where it is
+  renumber(lines, d, keep, was);
+  first += d;
+  if (to !== mat) setMaterial(to);
+}
+// The same lines, counted from lattice d.
+function renumber(l, d, keep, was) {
+  const [near, far] = d < 0 ? ['in', 'out'] : ['out', 'in'],
+    crystals = { in: l.in.map((_, k) => crystalOf(-k - 1, l)), out: l.out.map((_, k) => crystalOf(k + 1, l)) };
   let passed = was;
   for (let n = 0; n < Math.abs(d); n++) {
-    lines[far] = [lines[near].shift(), ...lines[far]];
-    lines.lost[far] = [lines.lost[near].shift(), ...lines.lost[far]];
+    l[far] = [l[near].shift(), ...l[far]];
+    l.lost[far] = [l.lost[near].shift(), ...l.lost[far]];
     crystals[far] = [n ? passed : was, ...crystals[far]];
     passed = crystals[near].shift();
-    lines.want[near]--;
-    if (keep) lines.want[far]++;
+    l.want[near]--;
+    if (keep) l.want[far]++;
   }
-  first += d;
-  if (passed !== mat) setMaterial(passed);
-  lines.mats = crystals;
+  l.mats = crystals;
 }
 // Another crystal for the first lattice only. The others keep theirs.
 function setPrimary(to, was) {
-  lines = copyLines(lines);
-  for (const side of ['in', 'out']) lines.mats[side] = lines[side].map((_, k) => crystalOf(SIDES[side] * (k + 1)));
+  const keepRest = l => {
+    const n = copyLines(l);
+    for (const side of ['in', 'out']) n.mats[side] = l[side].map((_, k) => crystalOf(SIDES[side] * (k + 1), l));
+    return n;
+  };
+  eachOther(t => (t.lines = keepRest(t.lines)));
+  lines = keepRest(lines);
   setMaterial(to);
   convert(was);
   update();
@@ -663,7 +698,8 @@ function moveLines(
   } = {}
 ) {
   if (!isSteps() || !part) return;
-  if (!again) remember();
+  if (d && !canLead(d)) return toast('All layers share the primary lattice, and another layer does not have this one.');
+  if (!again) remember(!!d);
   const before = lines;
   lines = copyLines(before);
   if (d) rebase(d, keep);
@@ -677,7 +713,6 @@ function moveLines(
     fiber?.spread
   );
   shownBy = null;
-  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, reveal(t.sites, t.hidden, before, lines, d));
   ({ sites, hidden } = reveal(sites, hidden, before, lines, d));
   update();
 }
@@ -706,6 +741,8 @@ const ideal = (main, way) => {
 };
 const middle = list => (list.length ? (list.reduce((t, p) => t + dot(p, unit(M.OUT[outward])), 0) / list.length) * M.U : 0);
 let placedFor = '';
+// The numbers of the lattices are those of the open layer.
+const inOpen = a => !sys.block || sys.layers[a.tier] === tiers.at;
 let reaches = {},
   fibers = {};
 // The band of a lattice between its lines, and the height of its neutral fiber.
@@ -734,7 +771,7 @@ const edgesOf = i => {
     if (reaches.of !== sys) {
       reaches = { of: sys };
       for (const a of sys.atoms)
-        if (a.p) {
+        if (a.p && inOpen(a)) {
           const o = (reaches[M.layer(a.p, part?.vec)?.index || 0] ??= [Infinity, -Infinity]),
             h = heightAt(a.p);
           o[0] = Math.min(o[0], h);
@@ -766,19 +803,25 @@ function place() {
     key = s ? [dir, outward, s.mid, ...all.map(q => [q.index, q.line, q.f, q.base, q.size])].join() : dir;
   if (key === placedFor) return;
   placedFor = key;
-  // Along the ring every lattice is stretched so that all teeth are equally wide. Heights are those of its own crystal.
-  const t = s && flat(unit(s.step)).map(v => v / M.U),
-    o = s && flat(unit(M.OUT[outward])).map(v => v / M.U),
-    mid = s && flat(s.step.map(v => v * s.mid)).reduce((d, v, i) => d + (v / M.U) * t[i], 0);
+  const put = placer(part?.vec);
   for (const p of [...FIELD, ...LINKS.flat()]) {
-    const q = (p.two = s ? M.layer(p, part.vec) : null);
-    if (!q) p.g = p.f;
-    else {
-      const more = (q.f - 1) * (p.f[0] * t[0] + p.f[1] * t[1] - mid);
-      const rise = M.tall(p, q) - (p.f[0] * o[0] + p.f[1] * o[1]);
-      p.g = p.f.map((v, i) => v + more * t[i] + rise * o[i]);
-    }
+    p.two = s ? M.layer(p, part.vec) : null;
+    p.g = p.two ? put(p, p.two, p.f) : p.f;
   }
+}
+// Along the ring every lattice is stretched so that all teeth are equally wide. Heights are those of its own crystal. Gives the place in quarters of the cell.
+function placer(vec) {
+  const s = vec?.second,
+    per = v => v / M.U,
+    t = s && flat(unit(s.step)).map(per),
+    o = s && flat(unit(M.OUT[outward])).map(per),
+    mid = s && flat(s.step.map(v => v * s.mid)).reduce((d, v, i) => d + per(v) * t[i], 0);
+  return (p, q, f = flat(p).map(per)) => {
+    if (!q) return f;
+    const more = (q.f - 1) * (f[0] * t[0] + f[1] * t[1] - mid),
+      rise = M.tall(p, q) - (f[0] * o[0] + f[1] * o[1]);
+    return f.map((v, i) => v + more * t[i] + rise * o[i]);
+  };
 }
 const ownIn = p => (p.two ? M.inFirst('C', p.two) : 'C'), // the crystal's own atom there, in the letters of the first one
   longBond = (p, q) => M.BOND[[ownIn(p), ownIn(q)].sort().join('')].r;
@@ -879,7 +922,7 @@ function stepText() {
     );
   // Where the fiber of each lattice is, where it would be without the others, and between which lines the lattice sits.
   const rows = all.map(q => {
-      const own = sys.atoms.filter(a => a.p && (M.layer(a.p, part.vec)?.index || 0) === q.index),
+      const own = sys.atoms.filter(a => a.p && inOpen(a) && (M.layer(a.p, part.vec)?.index || 0) === q.index),
         fiber = fiberAt(q.index);
       return {
         i: q.index,
@@ -928,7 +971,7 @@ function showLines() {
     (sys?.block ? plan?.repeats : sys?.N) && Math.abs(+$('starts').value) > 1
       ? 'One start long teeth meet edge to edge in the lattice with'
       : 'Primary lattice, number 0';
-  $('primary').innerHTML = [...lattices(), { index: 0, lost: 0 }]
+  $('primary').innerHTML = [...lattices().filter(q => canLead(q.index)), { index: 0, lost: 0 }]
     .sort((a, b) => b.index - a.index)
     .map(q => `<option value="${q.index}">${part.width - q.lost} crystal slices per tooth (${numbered(q.index)})</option>`)
     .join('');
@@ -1052,10 +1095,15 @@ function toast(text) {
   toasting = setTimeout(() => (t.hidden = true), 3500);
 }
 // A step to undo also knows where the lines were and what they hid.
-// others: also the drawings of the other layers, which only a change of crystal touches.
+// others: also the other layers, which only a change of crystal or of the primary lattice touches.
 const snapshot = others =>
   Object.assign(new Map(sites), {
-    hold: { lines, hidden, base: basis(), others: others && tiers?.list.map(t => ({ t, sites: t.sites, hidden: t.hidden })) }
+    hold: {
+      lines,
+      hidden,
+      base: basis(),
+      others: others && tiers?.list.map(t => ({ t, sites: t.sites, lines: t.lines, hidden: t.hidden }))
+    }
   });
 const remember = others => {
   past.push(snapshot(others));
@@ -1075,8 +1123,8 @@ const step = (from, to) => {
       sites = own;
       refit = true;
     }
-    for (const { t, sites, hidden } of others || [])
-      if (tiers?.list.includes(t) && t !== tiers.list[tiers.at]) Object.assign(t, { sites, hidden });
+    for (const { t, sites, lines, hidden } of others || [])
+      if (tiers?.list.includes(t) && t !== tiers.list[tiers.at]) Object.assign(t, { sites, lines, hidden });
     if (sites.hold && isSteps()) {
       const { base } = sites.hold;
       ({ lines, hidden } = sites.hold);
@@ -1254,7 +1302,11 @@ for (const c of [$('sketch'), $('tiled')]) {
         if (b.dataset.mat !== mat || !$('mixed').hidden) {
           const was = crystalsNow();
           remember(true);
-          if (isSteps()) for (const l of ['in', 'out']) lines?.mats?.[l].fill(undefined); // the whole part
+          const plainLines = l => l && { ...copyLines(l), mats: { in: [], out: [] } }; // the whole part
+          if (isSteps()) {
+            eachOther(t => (t.lines = plainLines(t.lines)));
+            lines = plainLines(lines);
+          }
           lent = null;
           setMaterial(b.dataset.mat);
           convert(was);

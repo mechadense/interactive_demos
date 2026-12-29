@@ -247,6 +247,7 @@ const Model = (() => {
   // Roles: C is the host atom. N, M and V take up to three bonds, O, Q and W two. N and O are the first choice of every crystal.
   // X and Y are the other two of C, Si and Ge. They keep all four bonds.
   const twoBonds = el => 'OQW'.includes(el),
+    AT_CUT = { N: 'O', M: 'Q', V: 'W' },
     guest = el => el === 'X' || el === 'Y',
     patchy = el => el !== 'C' && el !== 'H' && !guest(el);
   // The letter that stands for a real element in a material, and a pair or triple of letters of one material written in those of another.
@@ -393,6 +394,7 @@ const Model = (() => {
         base: before ? before.base + ((line - before.line) / len(out)) * before.size : line / len(out), // real height of the line, in quarters of the first cell
         next: null
       };
+      s.name = [lost, along, mat, Math.round((s.base - (line / len(out)) * s.size) * 1e4)].join(); // two lattices with the same name are one crystal
       if (all.length) all.at(-1).next = s;
       all.push(s);
     }
@@ -405,9 +407,11 @@ const Model = (() => {
   const tall = (p, s, out) => (s ? s.base + ((dot(p, s.out) - s.line) / len(s.out)) * s.size : dot(p, out) / len(out));
   // A letter of lattice s in terms of the first lattice's crystal.
   const inFirst = (el, s) => (s && s.mat !== MAT.names.C ? inTermsOf(MATERIALS[s.mat], MAT, [el])[0] : el);
+  // Atoms of a part with layers know their lattice, because every layer has its own lines. p.vec: the stripe of that layer.
   const layer = (p, vec) => {
+    if (p.own !== undefined) return p.own;
     let own = null;
-    for (let s = vec?.second; s; s = s.next) if (inSecond(p, s)) own = s;
+    for (let s = (p.vec || vec)?.second; s; s = s.next) if (inSecond(p, s)) own = s;
     return own;
   }; // the lattice of a site, null for the first one
   // The place inside the stripe that a site belongs to, each lattice with its own period.
@@ -423,6 +427,7 @@ const Model = (() => {
   const home = (p, vec) => reduce2(p, layer(p, vec)?.vec || vec);
   // The four neighbours of a site inside the stripe. off: the neighbour lies in the other lattice and does not line up.
   function around(p, vec) {
+    if (vec?.atoms) return aroundIn(p, vec.atoms);
     const own = layer(p, vec);
     return neighbours(p).map(n => {
       const s = layer(n, vec);
@@ -435,6 +440,43 @@ const Model = (() => {
       };
     });
   }
+
+  /* The same in a part with layers. find: all its atoms by name and place. An atom goes on in its own lattice, whatever layer that place belongs to. Across a line it may
+     bond if both layers have this line. Otherwise different lattices of two layers are never bonded. */
+  const nameOf = s => s?.name || '',
+    keyOf = p => (p.own === undefined ? p.join() : nameOf(p.own) + '/' + p.join()),
+    tag = (p, vec) => {
+      p.vec = vec;
+      p.own = layer(p, vec);
+      return p;
+    },
+    fits = (vec, ...l) => l.every(p => nameOf(layer([...p], vec)) === nameOf(p.own));
+  function goesOn(p, n, find) {
+    const r = reduce2(n, p.own?.vec || p.vec),
+      q = find.get(nameOf(p.own) + '/' + r.q.join());
+    return q && { ...r, q };
+  }
+  function crosses(p, n, find) {
+    for (const vec of find.stripes) {
+      const s = layer([...n], vec),
+        own = layer([...p], vec),
+        q = nameOf(own) === nameOf(p.own) && nameOf(s) !== nameOf(own) && find.get(nameOf(s) + '/' + n.join());
+      if (!q || !fits(p.vec, p, q) || !fits(q.vec, p, q)) continue;
+      const line = Math.abs(s?.index || 0) > Math.abs(own?.index || 0) ? s : own;
+      if (Math.abs(slice(p, line) + slice(n, line)) / 2 <= line.reach + 1e-6) return { q, k: 0, l: 0, id: HERE };
+    }
+    return null;
+  }
+  const aroundIn = (p, find) =>
+    neighbours(p).map(n => {
+      let to = goesOn(p, n, find);
+      if (!to) {
+        to = crosses(p, n, find);
+        if (to && (goesOn(to.q, p, find) || crosses(to.q, p, find)?.q !== p)) to = null;
+      }
+      n.vec = p.vec;
+      return to ? { n, ...to } : { n, q: n, k: 0, l: 0, id: HERE, off: true };
+    });
 
   // All rod columns within `radius` Å of a line along the rod through `centre`, one site per column.
   function columns(centre, radius) {
@@ -466,8 +508,8 @@ const Model = (() => {
     LEAST = on ? 1 : 2;
   }; // atoms with one bond only are dropped unless wanted
   function clean(sites, vec) {
-    const map = new Map(sites.map(p => [p.join(), p])),
-      links = p => around(p, vec).filter(n => !n.off && map.has(n.q.join()));
+    const map = new Map(sites.map(p => [keyOf(p), p])),
+      links = p => around(p, vec).filter(n => !n.off && map.has(keyOf(n.q)));
     for (let again = true; again;) {
       again = false;
       for (const [key, p] of [...map])
@@ -489,8 +531,8 @@ const Model = (() => {
         seen.add(key);
         for (let i = 0; i < part.length; i++)
           for (const { q, k, l } of links(part[i])) {
-            const id = q.join(),
-              from = shift.get(part[i].join()),
+            const id = keyOf(q),
+              from = shift.get(keyOf(part[i])),
               at = [from[0] + k, from[1] + l],
               old = shift.get(id);
             if (old) {
@@ -557,11 +599,11 @@ const Model = (() => {
       F = { e, u, n: cross(u, e) },
       R0 = (len(round) * U) / (2 * Math.PI);
     const rod = Array.isArray(o.rod) ? clean(o.rod, vec) : buildRod(o.rod || 'thin'),
-      index = new Map(rod.map((p, i) => [p.join(), i]));
+      index = new Map(rod.map((p, i) => [keyOf(p), i]));
     const local = p => ({ x: dot(p, F.u) * U, s: dot(p, F.e) * U, y: dot(p, F.n) * U });
     if (!rod.length) return null;
     // Atoms of the second lattice: the same height, but their slices are spread over the same angle per tooth, so that one tooth step of it is one of the first lattice.
-    const two = vec?.second,
+    const two = vec?.second || vec?.atoms?.stripes.some(v => v.second),
       set = p => {
         const s = layer(p, vec);
         if (!s) return local(p);
@@ -579,7 +621,7 @@ const Model = (() => {
       facing = new Set(); // atoms close to one of another lattice across a line, bonded or not
     rod.forEach((p, i) =>
       around(p, vec).forEach(({ n, q, id, off }) => {
-        const j = off ? undefined : index.get(q.join());
+        const j = off ? undefined : index.get(keyOf(q));
         if (j === undefined) open.push({ i, n, q, id });
         else if (j > i || (j === i && id > HERE)) bonds.push({ i, j, id });
       })
@@ -589,7 +631,7 @@ const Model = (() => {
       lattices: vec,
       block,
       facing,
-      nested: !!vec?.second,
+      nested: !!two,
       pieces: rod.pieces,
       loose: vec && !rod.joined,
       misfit: 0,
@@ -604,6 +646,7 @@ const Model = (() => {
       clashes: 0,
       clashing: 0,
       swapped: 0,
+      trimmed: 0,
       filled: 0
     };
     // Step of one repeat along the rod and one stripe sideways: [along s, along y].
@@ -630,7 +673,7 @@ const Model = (() => {
           sys.images.push(ID(k, l));
     sys.dR = bestOffset(sys);
     // Does a point of the lattice of atom i come closer than `most` to an atom of another lattice? Atoms bonded to `but` do not count.
-    const side = two && rod.map(p => layer(p, vec)),
+    const side = two && rod.map(p => nameOf(layer(p, vec))),
       spots = two && rod.map((p, i) => mapPoint(sys, atoms[i], 1)),
       boxes = new Map(), // all atoms of the rod and their repeats, sorted into cubes of 3 Å, so that only neighbours are compared
       box = p => p.map(x => Math.floor(x / 3)),
@@ -662,14 +705,28 @@ const Model = (() => {
     }
     // Hand-placed atoms: O needs exactly two bonds, N two or three. Everything else stays carbon.
     if (o.elements && !o.skeleton) {
-      const bonded = atoms.map(() => 0);
+      const bonded = atoms.map(() => 0),
+        partners = atoms.map(() => []);
       for (const b of bonds) {
         bonded[b.i]++;
         bonded[b.j]++;
+        partners[b.i].push(b.j);
+        partners[b.j].push(b.i);
       }
       atoms.forEach((a, i) => {
-        const el = o.elements(a.p);
+        let el = o.elements(a.p);
         if (!el || el === 'C') return;
+        // An N that lost its third neighbour at a cut would get an H that sticks out, often between the teeth. O of the same row of the periodic table needs none.
+        if (
+          o.trim !== false &&
+          AT_CUT[el] &&
+          bonded[i] === 2 &&
+          o.cut?.(a.p) &&
+          !partners[i].some(j => patchy(o.elements(atoms[j].p) || 'C'))
+        ) {
+          el = AT_CUT[el];
+          sys.trimmed++;
+        }
         if (guest(el) || (twoBonds(el) ? bonded[i] === 2 : bonded[i] < 4 && bonded[i] > 1)) a.el = el;
         else sys.misfit++;
       });
@@ -714,7 +771,7 @@ const Model = (() => {
       site.y -= cy;
       const c = mapPoint(sys, atoms[w.i], 1),
         t = mapPoint(sys, site, 1);
-      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, side && side[w.i]), 'H')].r) };
+      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, layer(rod[w.i], vec)), 'H')].r) };
     });
     const pairs = [];
     sys.still ||= motion(sys);
@@ -740,10 +797,17 @@ const Model = (() => {
     }
     if (o.patch !== 'h')
       for (let rest = pairs; rest.length;) {
-        // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak.
+        // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak. Only when nothing else helps, and if wanted (weak), one such bond is accepted.
         const n = new Map(),
-          taken = i => atoms[i].el !== 'C' || beside[i].length < 2 || beside[i].some(j => swap.has(j) || patchy(atoms[j].el));
-        for (const p of rest) for (const i of new Set(p)) if (!taken(i)) n.set(i, (n.get(i) || 0) + 1);
+          close = i => beside[i].filter(j => swap.has(j) || patchy(atoms[j].el)),
+          free = most => {
+            for (const p of rest)
+              for (const i of new Set(p))
+                if (atoms[i].el === 'C' && beside[i].length > 1 && close(i).length <= most && close(i).every(j => !close(j).length))
+                  n.set(i, (n.get(i) || 0) + 1);
+          };
+        free(0);
+        if (!n.size && o.weak) free(1);
         if (!n.size) {
           sys.clashing = rest.length;
           sys.stuck = new Set(rest.flat());
@@ -760,6 +824,7 @@ const Model = (() => {
       }
     for (const i of swap) atoms[i].el = hs.filter(h => h.i === i).length > 1 ? 'O' : 'N';
     sys.swapped = swap.size;
+    sys.weak = bonds.filter(b => (swap.has(b.i) && patchy(atoms[b.j].el)) || (swap.has(b.j) && patchy(atoms[b.i].el))).length;
     for (const h of hs)
       if (!swap.has(h.i)) {
         const j = atoms.push({ el: 'H', pos: h.pos }) - 1;
@@ -769,7 +834,8 @@ const Model = (() => {
   }
 
   /* A part made of several drawings, stacked end to end along the rod, with real ends. o: as for makeSystem, and
-       tiers   [{ sites, length }], from one end to the other. sites: one atom {p, el} for each column of the stripe, length in repeats along the rod
+       tiers   [{ sites, length, vec }], from one end to the other. sites: one atom {p, el} for each column of the stripe, length in repeats along the rod,
+               vec: the stripe with the lines of this layer, if it has lines
        cuts    [...], one more than tiers: true where the change of drawing (or the end) is a flat plane across the ring axis. Otherwise it comes after the same number of slices in every tooth
      The teeth must be alike, so `repeats` has to be a multiple of `starts`. */
   function makeStack(o) {
@@ -778,64 +844,130 @@ const Model = (() => {
       way = Math.sign(sideways),
       m = o.repeats / Math.abs(sideways);
     if (!Number.isInteger(m)) throw new Error('teeth differ');
-    for (let s = { vec, next: vec.second }; s; s = s.next) {
-      s.vec.whole = add(s.vec, AXIS, way * m);
-      s.vec.way = way;
-    }
+    // Drawn sites with three neighbours, as long as nothing is cut.
+    const firm = tiers.map(t => {
+      const all = new Set(t.sites.map(({ p }) => p.join()));
+      return new Set(
+        t.sites.filter(({ p }) => around(p, t.vec || vec).filter(n => !n.off && all.has(n.q.join())).length === 3).map(({ p }) => p.join())
+      );
+    });
+    const stripes = [...new Set([vec, ...tiers.map(t => t.vec || vec)])],
+      every = f => {
+        for (const v of stripes) for (let s = { vec: v, next: v.second }; s; s = s.next) f(s.vec);
+      };
+    every(v => {
+      v.whole = add(v, AXIS, way * m);
+      v.way = way;
+    });
     const e = unit(add(mul(AXIS, o.repeats), vec, sideways)),
       n = cross(unit(o.out), e),
       rise = dot(AXIS, n),
       begin = (vec.from / dot(vec, vec) + 0.5) * dot(vec, n), // height of the middle of the stripe
       flat = p => {
-        const s = layer(p, vec),
+        const s = layer(p),
           q = s ? add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost)) : p;
         return (dot(q, n) - begin) / rise;
       };
     const ends = [0];
     for (const t of tiers) ends.push(ends.at(-1) + t.length);
     const lean = Math.ceil(Math.abs(dot(vec, n) / rise)) + 1,
-      rod = [],
-      what = new Map();
+      what = new Map(),
+      find = new Map();
+    const rod = [];
+    let touching = new Set();
     tiers.forEach((t, i) => {
       for (const { p, el } of t.sites)
         for (let k = ends[i] - lean; k < ends[i + 1] + lean; k++) {
-          const q = add(p, AXIS, k),
+          const q = tag(add(p, AXIS, k), t.vec || vec),
             f = flat(q) + 1e-6,
             past = j => (cuts[j] ? f >= ends[j] : k >= ends[j]);
           let j = -1;
           while (j < tiers.length && past(j + 1)) j++;
           if (j !== i) continue;
           rod.push(q);
-          what.set(q.join(), { el, tier: i });
+          what.set(keyOf(q), { el, tier: i, firm: firm[i].has(p.join()) });
         }
     });
+    const tierOf = p => what.get(keyOf(p)).tier;
+    if (new Set(tiers.map(t => t.vec || vec)).size > 1) touching = contacts(rod, tierOf, o, n);
+    for (const p of rod) find.set(keyOf(p), p);
+    find.stripes = stripes;
+    vec.atoms = find;
     // Where H atoms clash and a drawn N or O next to them stands in the way, that one becomes the crystal's own atom again. The best try counts.
     let sys = null,
-      back = 0;
+      back = 0,
+      best;
+    const attempt = weak => makeSystem({ ...o, weak, rod, elements: p => what.get(keyOf(p))?.el, cut: p => what.get(keyOf(p))?.firm });
     for (let round = 0, gone = 0; round < 6; round++) {
-      const s = makeSystem({ ...o, rod, elements: p => what.get(p.join())?.el });
+      const s = attempt(false);
       if (!sys || (s && s.clashing < sys.clashing)) {
         sys = s;
         back = gone;
+        best = new Map([...what].map(([k, v]) => [k, v.el]));
       }
       if (!s?.clashing) break;
+      const asDrawn = a => [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(what.get(keyOf(a.p))?.el);
       const block = new Set();
       for (const b of s.bonds)
         for (const [i, j] of [
           [b.i, b.j],
           [b.j, b.i]
         ])
-          if (s.stuck.has(i) && s.atoms[j].p && what.get(s.atoms[j].p.join())?.el === s.atoms[j].role && patchy(s.atoms[j].role))
-            block.add(j);
-      for (const i of s.stuck) if (patchy(s.atoms[i].role) && what.get(s.atoms[i].p.join())?.el === s.atoms[i].role) block.add(i);
+          if (s.stuck.has(i) && s.atoms[j].p && asDrawn(s.atoms[j]) && patchy(s.atoms[j].role)) block.add(j);
+      for (const i of s.stuck) if (patchy(s.atoms[i].role) && asDrawn(s.atoms[i])) block.add(i);
       if (!block.size) break;
-      for (const j of block) what.get(s.atoms[j].p.join()).el = 'C';
+      for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
     }
+    if (sys?.clashing && o.weak) {
+      for (const [k, el] of best) what.get(k).el = el;
+      sys = attempt(true);
+    }
     if (sys) sys.restored = back;
-    for (let s = { vec, next: vec.second }; s; s = s.next) delete s.vec.whole;
-    if (sys) for (const a of sys.atoms) if (a.p) a.tier = what.get(a.p.join())?.tier;
+    every(v => delete v.whole);
+    delete vec.atoms;
+    if (sys) for (const a of sys.atoms) if (a.p) a.tier = tierOf(a.p);
+    if (sys) sys.touching = new Set(sys.atoms.flatMap((a, i) => (a.p && touching.has(keyOf(a.p)) ? [i] : [])));
     return sys;
+  }
+  /* Atoms of different lattices in two layers that lie closer than GAP Å. They are not bonded, and nothing in this force field pushes C, N or O apart, so they are only reported. */
+  const GAP = 2.9;
+  function contacts(rod, tierOf, o, n) {
+    const { vec } = o,
+      N = Math.abs(o.starts),
+      e = unit(add(mul(AXIS, o.repeats), vec, turns(o.out, vec, o.starts))),
+      u = unit(o.out),
+      R = (len(add(mul(AXIS, o.repeats), vec, turns(o.out, vec, o.starts))) * U) / (2 * Math.PI),
+      spot = rod.map(p => {
+        const s = p.own,
+          q = s ? add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost)) : p,
+          t = (dot(q, e) * U) / R,
+          r = R + (s ? tall(p, s) : dot(p, u)) * U;
+        return [r * Math.cos(t), r * Math.sin(t), dot(q, n) * U];
+      }),
+      boxes = new Map(),
+      box = p => p.map(x => Math.floor(x / GAP)),
+      close = new Set(),
+      tier = rod.map(tierOf);
+    spot.forEach((p, j) => {
+      for (const turn of [-1, 0, 1]) {
+        const q = rotate(p, (2 * Math.PI * turn) / N),
+          k = box(q).join();
+        (boxes.get(k) || boxes.set(k, []).get(k)).push([j, q]);
+      }
+    });
+    rod.forEach((p, i) => {
+      const [x, y, z] = box(spot[i]);
+      for (const a of [-1, 0, 1])
+        for (const b of [-1, 0, 1])
+          for (const c of [-1, 0, 1])
+            for (const [j, q] of boxes.get([x + a, y + b, z + c].join()) || []) {
+              if (tier[j] === tier[i] || nameOf(p.own) === nameOf(rod[j].own) || len(add(q, spot[i], -1)) >= GAP) continue;
+              if (fits(p.vec, p, rod[j]) && fits(rod[j].vec, p, rod[j])) continue;
+              close.add(keyOf(p));
+            }
+    });
+    return close;
   }
   // Mirror partner of every drawn atom for a mirror line along `out`, or null if the drawing has none.
   function mirror(rod, out, vec) {
@@ -1131,13 +1263,15 @@ const Model = (() => {
       const x = T[0] - X[3 * i],
         y = T[1] - X[3 * i + 1],
         z = T[2] - X[3 * i + 2],
-        r = Math.max(Math.sqrt(x * x + y * y + z * z), 0.9);
+        real = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-3),
+        r = Math.max(real, 0.9); // closer than that the push stays as strong as it is there. The formula itself would turn into a pull.
       if (r >= HH.r) continue;
       const q = r / HH.r,
         w = 2.9e5 * Math.exp(-12.5 * q),
         p = 2.25 / q ** 6;
-      E += HH.e * (w - p - HH.zero);
-      const f = (HH.e * (-12.5 * w + (6 * p) / q)) / HH.r / r;
+      const slope = (HH.e * (-12.5 * w + (6 * p) / q)) / HH.r,
+        f = slope / real;
+      E += HH.e * (w - p - HH.zero) + slope * (real - r);
       push(j, id, f * x, f * y, f * z);
       push(i, HERE, -f * x, -f * y, -f * z);
     }
@@ -1651,13 +1785,15 @@ const Model = (() => {
       const x = X[3 * j] - X[3 * i],
         y = X[3 * j + 1] - X[3 * i + 1],
         z = X[3 * j + 2] - X[3 * i + 2],
-        r = Math.max(Math.sqrt(x * x + y * y + z * z), 0.9);
+        real = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-3),
+        r = Math.max(real, 0.9);
       if (r >= HH.r) continue;
       const q = r / HH.r,
         w = 2.9e5 * Math.exp(-12.5 * q),
         p = 2.25 / q ** 6;
-      E += HH.e * (w - p - HH.zero);
-      const f = (HH.e * (-12.5 * w + (6 * p) / q)) / HH.r / r;
+      const slope = (HH.e * (-12.5 * w + (6 * p) / q)) / HH.r,
+        f = slope / real;
+      E += HH.e * (w - p - HH.zero) + slope * (real - r);
       G[3 * j] += f * x;
       G[3 * j + 1] += f * y;
       G[3 * j + 2] += f * z;

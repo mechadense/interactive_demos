@@ -1,37 +1,72 @@
 'use strict';
 /* Layers along the extrusion: several drawings stacked end to end along the rod. Every slice belongs to exactly one of them.
    They share width, starts and ring size. `sites`, `past` and `future` always belong to the layer that is open, the others rest in tiers.list.
-   tiers: null, or { list: [{ length, sites, past, future }], at: the open one, cuts: [one more than layers, true = flat plane across the axis], behind: -1, 0 or 1 } */
+   Each has its own transition lines, but all share the primary lattice.
+   tiers: null, or { list: [{ length, sites, lines, hidden, past, future }], at: the open one, cuts: [one more than layers, true = flat plane across the axis], behind: -1, 0 or 1 } */
 let tiers = null;
 const MOST_STACK = 6000, // heavy atoms in one tooth
   LONGEST = 60;
 const drawingOf = i => (i === tiers.at ? sites : tiers.list[i]?.sites);
 // The open drawing goes back into its place before something else is done with the list.
 function rest() {
-  if (tiers) Object.assign(tiers.list[tiers.at], { sites, hidden, past, future });
+  if (tiers) Object.assign(tiers.list[tiers.at], { sites, lines, hidden, past, future });
 }
 function openTier(i) {
   rest();
   tiers.at = i;
-  ({ sites, hidden = null, past, future } = tiers.list[i]);
+  const t = tiers.list[i];
+  ({ sites, hidden = null, past, future } = t);
+  if (t.lines) lines = copyLines(t.lines);
 }
+// Lines of a layer, and the stripe with these lines.
+const linesIn = i => (i === tiers.at ? lines : tiers.list[i].lines || lines);
+function stripeIn(i) {
+  if (i === tiers.at || !lines) return part.vec;
+  part.others ??= new Map();
+  const l = linesIn(i);
+  if (!part.others.has(l)) part.others.set(l, sameLines(l, lines) ? part.vec : lined(l));
+  return part.others.get(l);
+}
+const linesText = l => JSON.stringify([linesOf(l).map(o => [o.index, o.line, lostTo(o.index, l), crystalOf(o.index, l)])]),
+  sameLines = (a, b) => a === b || linesText(a) === linesText(b);
+// Runs f as if layer i were the open one, as far as the lines are concerned.
+function asLayer(i, f) {
+  if (!lines || i === tiers.at) return f();
+  const was = [part, lines];
+  try {
+    if (part) part = { ...part, vec: stripeIn(i) };
+    lines = linesIn(i);
+    return f();
+  } finally {
+    [part, lines] = was;
+  }
+}
+const eachOther = f => {
+    if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) asLayer(i, () => f(t, i));
+  },
+  allLines = () => (tiers ? tiers.list.map((_, i) => linesIn(i)) : [lines]).filter(Boolean);
 const packTiers = () =>
   tiers && {
     ...tiers,
     cuts: [...tiers.cuts],
-    list: tiers.list.map((t, i) => (i === tiers.at ? { ...t, sites, hidden, past, future } : { ...t }))
+    list: tiers.list.map((t, i) => (i === tiers.at ? { ...t, sites, lines: lines && copyLines(lines), hidden, past, future } : { ...t }))
   };
 // Changes the open drawing and all others in the same way.
 function forTiers(f) {
   if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) t.sites = f(t.sites);
 }
 // Slices from one tooth to the next where they meet around the ring, 0 for straight teeth.
-const perStart = () => (sys?.block && plan ? plan.repeats / Math.abs(plan.starts) : 0);
+const perStart = () => ((sys?.block || tiers?.solo) && plan ? plan.repeats / Math.abs(plan.starts) : 0);
 // Everything the model needs, or the reason why there is no part.
 function stackPlan(plan) {
   // Empty layers are left out, the layers around them meet.
   const list = tiers.list
-    .map((t, i) => ({ length: t.length, sites: [...drawingOf(i).values()].filter(v => inStripe(v.p)), at: i }))
+    .map((t, i) => ({
+      length: t.length,
+      sites: asLayer(i, () => [...drawingOf(i).values()].filter(v => inStripe(v.p))),
+      vec: stripeIn(i),
+      at: i
+    }))
     .filter(t => t.sites.length);
   if (Math.abs(plan.starts) < 3) return { why: 'Layers need at least three starts. Screws and closed rings cannot have them yet.' };
   if (!list.length) return { why: 'Draw something in the stripe.' };
@@ -91,13 +126,26 @@ function easeFlat() {
   if (!own.done) setTimeout(go, 10);
 }
 const drawnLayers = () => tiers.list.filter((_, i) => !isEmpty(i));
+const weakNote = () =>
+  sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${said('N')} and ${said('O')} atoms.` : '';
+// Only the crystal's own atom becomes N or O. Other painted atoms keep their H.
+function whyStuck() {
+  const painted = [...new Set([...sys.stuck].map(i => sys.atoms[i].role).filter(e => !'CNO'.includes(e)))];
+  return painted.length
+    ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`
+    : `The ${said('C')} atoms there already have ${said('N')} or ${said('O')} next to them.`;
+}
 const stackNote = () =>
   `${sys.atoms.length} atoms per tooth ${tiers.list.length > 1 ? `in ${drawnLayers().length} layer${drawnLayers().length > 1 ? 's' : ''}` : `in ${tiers.list[0].length} crystal slice${tiers.list[0].length > 1 ? 's' : ''}`}, ends included.` +
-  (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.` : '') +
-  (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms), because two replacements must not touch.` : '') +
+  (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.${weakNote()}` : '') +
+  (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms). ${whyStuck()}` : '') +
+  (sys.touching?.size
+    ? ` ${sys.touching.size} atoms of different lattices touch between two layers (pink). They are not bonded, and nothing pushes them apart here. Leave a crystal slice or a ring free there.`
+    : '') +
   (sys.restored
     ? ` ${sys.restored} painted ${said('N')} or ${said('O')} at an end or a step became ${said('C')}, because they were in the way.`
     : '') +
+  (sys.trimmed ? ` ${sys.trimmed} painted ${said('N')} at an end or a step became ${said('O')}, because an H would stick out there.` : '') +
   (sys.misfit
     ? ` ${sys.misfit} painted ${said('N')} or ${said('O')} have lost or gained a bond at an end or a step and count as ${said('C')}.`
     : '') +
@@ -105,7 +153,15 @@ const stackNote = () =>
 const heightText = n => `${((n * Math.hypot(...M.AXIS) * M.U * Math.abs(Math.cos(leaning()))) / 10).toFixed(1)} nm`,
   leaning = () =>
     plan ? Math.atan2(plan.repeats * Math.hypot(...M.AXIS), Math.abs(plan.starts) * (plan.vec ? Math.hypot(...plan.vec) : 1)) : 0; // slant of the teeth
-const isEmpty = i => ![...drawingOf(i).values()].some(v => inStripe(v.p));
+const isEmpty = i => asLayer(i, () => ![...drawingOf(i).values()].some(v => inStripe(v.p)));
+// Crystal slices per tooth of each lattice of a layer, from the outside in.
+const latticesText = i =>
+  asLayer(i, () =>
+    [0, ...linesOf().map(l => l.index)]
+      .sort((a, b) => b - a)
+      .map(n => part.width - lostTo(n))
+      .join(', ')
+  );
 /* One row for each layer, in the order in which they lie along the axis: the last one of the list has the largest z and stands on top. */
 function showTiers() {
   const box = $('tiers'),
@@ -129,7 +185,8 @@ function showTiers() {
   }
   const { list, at, behind } = tiers,
     full = list.length > 7 ? ' disabled' : '',
-    edge = (j, text) => (per > 0 ? `<tr class="edge"><td></td><td colspan="6">${flag(j, `straight cut ${text}`)}</td></tr>` : ''),
+    edge = (j, text) =>
+      per > 0 ? `<tr class="edge"><td></td><td colspan="${isSteps() ? 7 : 6}">${flag(j, `straight cut ${text}`)}</td></tr>` : '',
     number = (name, value, most) => `<input name="${name}" type="number" min="0" max="${most}" value="${value}" aria-label="`,
     row = (t, i) =>
       `<tr${i === at ? ' class="open"' : ''} data-row="${i}"><td><button data-tier="${i}" aria-pressed="${i === at}" aria-label="Draw layer ${i + 1}">${i + 1}</button></td>` +
@@ -137,10 +194,11 @@ function showTiers() {
         ? `<td>${number(`starts${i}`, Math.floor(t.length / per), 20)}Starts of layer ${i + 1}"></td><td>${number(`slices${i}`, t.length % per, LONGEST)}Crystal slices of layer ${i + 1}"></td>`
         : `<td>${number(`slices${i}`, t.length, LONGEST)}Crystal slices of layer ${i + 1}"></td>`) +
       `<td>${isEmpty(i) ? 'empty' : heightText(t.length)}</td>` +
+      (isSteps() ? `<td>${latticesText(i)}</td>` : '') +
       `<td><button data-move="1" data-of="${i}" aria-label="Move layer ${i + 1} up"${i < list.length - 1 ? '' : ' disabled'}>▲</button><button data-move="-1" data-of="${i}" aria-label="Move layer ${i + 1} down"${i ? '' : ' disabled'}>▼</button></td><td><button data-add="1" data-of="${i}" aria-label="Copy layer ${i + 1} above"${full}>▲</button><button data-add="0" data-of="${i}" aria-label="Copy layer ${i + 1} below"${full}>▼</button></td><td><button data-drop="${i}" aria-label="Remove layer ${i + 1}">✕</button></td></tr>`;
   box.innerHTML =
     `<div class="tierRow">Layers along the extrusion</div>` +
-    `<table><thead><tr><th>Layer</th>${per > 0 ? `<th>Starts of ${per}</th><th>+ slices</th>` : '<th>Crystal slices</th>'}<th>Length</th><th>Move</th><th>Copy</th><th></th></tr></thead><tbody>` +
+    `<table><thead><tr><th>Layer</th>${per > 0 ? `<th>Starts of ${per}</th><th>+ slices</th>` : '<th>Crystal slices</th>'}<th>Length</th>${isSteps() ? '<th>Lattices</th>' : ''}<th>Move</th><th>Copy</th><th></th></tr></thead><tbody>` +
     edge(list.length, 'at the top') +
     list
       .map((t, i) => row(t, i) + edge(i, i ? 'between' : 'at the bottom'))
@@ -196,7 +254,7 @@ $('tiers').addEventListener('click', e => {
     rest();
     if (of) openTier(+of);
     const to = tiers.at + +add;
-    tiers.list.splice(to, 0, { length: 4, sites: new Map(sites), hidden, past: [], future: [] });
+    tiers.list.splice(to, 0, { length: 4, sites: new Map(sites), lines: lines && copyLines(lines), hidden, past: [], future: [] });
     tiers.cuts.splice(tiers.at + 1, 0, true);
     if (!+add) tiers.at++;
     openTier(to);
@@ -260,11 +318,14 @@ function wallShape(parts = 11) {
     X = rel.X;
   sys.atoms.forEach((a, i) => {
     if (!a.p || a.role !== 'C') return;
-    const k = M.reduce(a.p).q.join();
+    const k = [a.p.own?.name, ...M.reduce(a.p).q].join();
     if (!columns.has(k)) columns.set(k, []);
     columns.get(k).push([X[3 * i + 2], Math.hypot(X[3 * i], X[3 * i + 1])]);
   });
+  // Only columns through all layers show how these lie to each other.
+  const longest = Math.max(...[...columns.values()].map(l => l.length));
   for (const l of columns.values()) {
+    if (l.length < 0.8 * longest) continue;
     const mean = l.reduce((t, v) => t + v[1], 0) / l.length;
     if (l.length > 2) for (const [z, r] of l) all.push([z, r - mean]);
   }
@@ -278,7 +339,8 @@ function wallShape(parts = 11) {
 // Side view of the part: straight walls that go on, or a part that ends, with its bulge drawn much larger than it is.
 function showEnds() {
   if ($('extrusion').hidden) return;
-  const own = tiers && sys?.block ? wallShape() : null,
+  const ended = tiers && !tiers.solo,
+    own = ended && sys?.block ? wallShape() : null,
     most = own ? Math.max(...own) - Math.min(...own) : 0,
     times = most > 0.02 ? 16 / most : 0,
     x = i => 70 + (200 * i) / 10,
@@ -296,7 +358,7 @@ function showEnds() {
   $('endsPicture').innerHTML =
     '<path d="M4 48H336" stroke="#8a93a0" stroke-dasharray="10 4 2 4"/>' +
     [1, -1].map(wall).join('') +
-    (tiers
+    (ended
       ? ''
       : [22, 74]
           .map(y =>
@@ -305,8 +367,10 @@ function showEnds() {
           .join(''));
   const { abs } = Math,
     ends = own ? (own[0] + own.at(-1)) / 2 - own[5] : 0;
-  $('endsNote').textContent = !tiers
-    ? 'Side view with the ring axis. The part is cut from an endless tube, so its wall is straight up to the cuts.'
+  $('endsNote').textContent = !ended
+    ? tiers
+      ? 'Only the open layer is shown, cut from an endless tube. The others stay in the table. Bending towards the ends cannot be seen this way.'
+      : 'Side view with the ring axis. The part is cut from an endless tube, so its wall is straight up to the cuts.'
     : 'Side view with the ring axis. One or two crystal slices are too short to show a bend.';
   if (own)
     $('endsNote').textContent =
@@ -325,7 +389,7 @@ function showLength(N, z) {
   $('exSlices').previousElementSibling.textContent = z ? 'crystal slices' : 'rings';
   $('exNote').textContent = !z || !N ? '' : (z > 1 ? `1 start = ${gap} crystal slices, ` : '') + `1 turn = ${N} crystal slices`;
   if (!tiers && n === most) $('exNote').textContent += `. ${n} crystal slices is the most that can be drawn here, about 250,000 atoms`;
-  $(tiers ? 'finite' : 'slice').checked = true;
+  $(tiers && !tiers.solo ? 'finite' : 'slice').checked = true;
   const top = Math.min(LONGEST, Math.floor(MOST_STACK / Math.max(1, kept.size)));
   if (tiers && n >= top) $('exNote').textContent += ` ${top} crystal slices is the most that can be relaxed in one piece here.`;
   $('sliceNote').textContent =
@@ -341,6 +405,10 @@ function showLength(N, z) {
 }
 // With and without the ends the length stays the same.
 $('how').addEventListener('change', () => {
+  if (tiers?.list.length > 1) {
+    tiers.solo = $('slice').checked;
+    return update();
+  }
   const fits = Math.floor(MOST_STACK / Math.max(1, kept.size)); // as many slices as can be computed
   if ($('finite').checked)
     tiers = { list: [{ length: Math.max(1, Math.min(LONGEST, lengthNow, fits)) }], at: 0, cuts: [true, true], behind: 0 };

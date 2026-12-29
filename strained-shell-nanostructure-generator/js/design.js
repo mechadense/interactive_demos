@@ -9,13 +9,14 @@
      starts   stripes in one turn (teeth), the sign tells which way a thread winds
      width, first   slices of one stripe and the number of its first slice
      surface, clash, single   how the surface is closed: rule, distance in Å below which H atoms clash, atoms with one bond kept
+     weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash, N that loses a neighbour at a cut becomes O
      inward                   teeth point to the axis
      lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line. One number if all are equal
      lines    { in, out }: heights of the transition lines inward and outward from the first lattice, in quarters of the cell times the length of `out`
      crystals { in, out }: C, Si or Ge for the lattice beyond each line, if they differ from the first one. Its atoms are written in the letters of its own crystal
      behind   { lattice: atoms }: what the lines hide of each lattice's own sketch. 0 is the first lattice, 1, 2 … lie further out, -1, -2 … further in
               Older files have lattices, side, border instead: how many, where the second one is, height of the first line
-     layers   more than one drawing along the rod: [{ length in repeats, atoms, behind }], cuts: one more than layers, true where the change or end is a flat plane,
+     layers   more than one drawing along the rod: [{ length in repeats, atoms, lines, lost, crystals, behind }], cuts: one more than layers, true where the change or end is a flat plane,
               layer: the one that was open. `atoms` is then a copy of that one
      atoms    drawn atoms by element. Three whole numbers for each, in quarters of the cubic cell, one atom for each column along the rod
 
@@ -66,6 +67,10 @@ const Design = (() => {
       mats: { in: mats('in'), out: mats('out') }
     };
   }
+  const linesTo = (l, mat) => ({
+    lost: { in: l?.lost?.in.slice(0, l.want.in) || [], out: l?.lost?.out.slice(0, l.want.out) || [] },
+    ...(l ? { lines: { in: l.in.slice(0, l.want.in), out: l.out.slice(0, l.want.out) }, crystals: crystalsOf(l, mat) } : {})
+  });
   // Only written if a lattice has another crystal than the first one.
   function crystalsOf({ mats, want }, mat) {
     const all = Object.fromEntries(['in', 'out'].map(s => [s, Array.from({ length: want[s] }, (_, k) => mats?.[s][k] || mat)]));
@@ -85,7 +90,7 @@ const Design = (() => {
     return sites;
   }
   // d: a drawing as the page keeps it, with crystal, rod direction and surface rule next to it.
-  function pack({ mat, dir, inner = false, design: d, clash = 2, single = false }) {
+  function pack({ mat, dir, inner = false, design: d, clash = 2, single = false, weak = true, trim = true }) {
     return {
       crystal: mat,
       rod: dir,
@@ -98,19 +103,10 @@ const Design = (() => {
       surface: d.patch,
       clash: +clash,
       single: !!single,
+      weak: !!weak,
+      trim: !!trim,
       inward: !!inner,
-      ...(d.wrap === 'steps'
-        ? {
-            lost: { in: d.lines?.lost?.in.slice(0, d.lines.want.in) || [], out: d.lines?.lost?.out.slice(0, d.lines.want.out) || [] },
-            ...(d.lines
-              ? {
-                  lines: { in: d.lines.in.slice(0, d.lines.want.in), out: d.lines.out.slice(0, d.lines.want.out) },
-                  crystals: crystalsOf(d.lines, mat),
-                  behind: writeRest(d.hidden) || undefined
-                }
-              : {})
-          }
-        : {}),
+      ...(d.wrap === 'steps' ? { ...linesTo(d.lines, mat), behind: (d.lines && writeRest(d.hidden)) || undefined } : {}),
       atoms: write(d.sites),
       ...(d.tiers
         ? {
@@ -119,7 +115,7 @@ const Design = (() => {
             layers: d.tiers.list.map(t => ({
               length: t.length,
               atoms: write(t.sites),
-              ...(t.hidden && d.wrap === 'steps' ? { behind: writeRest(t.hidden) } : {})
+              ...(d.wrap === 'steps' ? { ...(t.lines && linesTo(t.lines, mat)), behind: writeRest(t.hidden) || undefined } : {})
             }))
           }
         : {})
@@ -145,6 +141,7 @@ const Design = (() => {
         list: list.map(t => ({
           length: whole(t.length) ? Math.min(60, Math.max(1, t.length)) : 1,
           sites: atomsOf(t.atoms),
+          lines: o.ring === 'steps' && t.lines ? linesFrom(t) : undefined, // files from before have one set of lines for all layers
           hidden: restOf(t.behind),
           past: [],
           future: []
@@ -155,6 +152,8 @@ const Design = (() => {
       dir: o.rod,
       clash: +o.clash || 2,
       single: !!o.single,
+      weak: o.weak !== false,
+      trim: o.trim !== false,
       teeth: Math.abs(o.starts),
       inner: !!o.inward,
       mirror: !!o.mirror,
