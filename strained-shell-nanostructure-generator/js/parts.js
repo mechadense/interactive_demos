@@ -294,7 +294,7 @@ const KEEP = ['gap', 'rackGap', 'pair', 'cut', 'teeth', 'rack', 'even', 'ends', 
 window.claude?.hot?.snapshot?.(() => {
   stow();
   return {
-    ...Object.fromEntries(KEEP.map(i => [i, $(i).type === 'checkbox' ? $(i).checked : $(i).value])),
+    ...Object.fromEntries(KEEP.map(i => [i, /checkbox|radio/.test($(i).type) ? $(i).checked : $(i).value])),
     form,
     tint,
     what,
@@ -329,7 +329,7 @@ window.claude?.hot?.snapshot?.(() => {
 });
 window.claude?.hot?.ready?.(d => {
   if (!d) return;
-  for (const k of KEEP) if (d[k] !== undefined) $(k)[$(k).type === 'checkbox' ? 'checked' : 'value'] = d[k];
+  for (const k of KEEP) if (d[k] !== undefined) $(k)[/checkbox|radio/.test($(k).type) ? 'checked' : 'value'] = d[k];
   if (d.form) {
     form = d.form;
     tint = d.tint;

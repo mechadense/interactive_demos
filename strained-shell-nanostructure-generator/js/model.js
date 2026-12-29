@@ -881,6 +881,7 @@ const Model = (() => {
   function flatten(sys) {
     const S = Object.create(sys);
     S.flat = true;
+    if (sys.block) S.loose = !sys.bonds.some(b => KL(b.id)[0]); // teeth that do not touch keep their distance
     S.mapped = Float64Array.from([...sys.straight.flat(), 0, 0, 0]);
     return S;
   }

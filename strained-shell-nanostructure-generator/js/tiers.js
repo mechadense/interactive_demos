@@ -29,12 +29,15 @@ function forTiers(f) {
 const perStart = () => (sys?.block && plan ? plan.repeats / Math.abs(plan.starts) : 0);
 // Everything the model needs, or the reason why there is no part.
 function stackPlan(plan) {
-  const list = tiers.list.map((t, i) => ({ length: t.length, sites: [...drawingOf(i).values()].filter(v => inStripe(v.p)) }));
+  // Empty layers are left out, the layers around them meet.
+  const list = tiers.list
+    .map((t, i) => ({ length: t.length, sites: [...drawingOf(i).values()].filter(v => inStripe(v.p)), at: i }))
+    .filter(t => t.sites.length);
   if (Math.abs(plan.starts) < 3) return { why: 'Layers need at least three starts. Screws and closed rings cannot have them yet.' };
-  if (list.some(t => !t.sites.length)) return { why: 'One layer is empty. Draw in it or remove it.' };
+  if (!list.length) return { why: 'Draw something in the stripe.' };
   const n = list.reduce((s, t) => s + t.sites.length * t.length, 0);
   if (n > MOST_STACK) return { why: `${n} atoms per tooth. The limit is ${MOST_STACK}. Make a layer shorter.` };
-  return { ...plan, tiers: list, cuts: tiers.cuts };
+  return { ...plan, tiers: list, cuts: [...list.map(t => tiers.cuts[t.at]), tiers.cuts[list.at(-1).at + 1]] };
 }
 // A stack can take some seconds to relax. The page stays usable meanwhile.
 let easing = 0,
@@ -69,8 +72,27 @@ function ease() {
   $('busy').textContent = 'Relaxing the layers …';
   easing = setTimeout(go, 10);
 }
+// The same for the flat version.
+function easeFlat() {
+  const own = straight;
+  let rounds = 0;
+  const go = () => {
+    if (own !== straight) return;
+    const next = M.relax(own.S, 20000, 250, own.X);
+    Object.assign(own, { X: next.X, E: next.E, done: next.done });
+    if (!own.done && ++rounds < 100) return void setTimeout(go, 10);
+    if ($('flatFig').hidden) return void delete scenes.flat;
+    scene('flat');
+    infoFlat(scenes.flat.m);
+    paintAll();
+    draw();
+    holdStraight();
+  };
+  if (!own.done) setTimeout(go, 10);
+}
+const drawnLayers = () => tiers.list.filter((_, i) => !isEmpty(i));
 const stackNote = () =>
-  `${sys.atoms.length} atoms per tooth ${tiers.list.length > 1 ? `in ${tiers.list.length} layers` : `in ${tiers.list[0].length} crystal slice${tiers.list[0].length > 1 ? 's' : ''}`}, ends included.` +
+  `${sys.atoms.length} atoms per tooth ${tiers.list.length > 1 ? `in ${drawnLayers().length} layer${drawnLayers().length > 1 ? 's' : ''}` : `in ${tiers.list[0].length} crystal slice${tiers.list[0].length > 1 ? 's' : ''}`}, ends included.` +
   (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.` : '') +
   (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms), because two replacements must not touch.` : '') +
   (sys.restored
@@ -83,48 +105,70 @@ const stackNote = () =>
 const heightText = n => `${((n * Math.hypot(...M.AXIS) * M.U * Math.abs(Math.cos(leaning()))) / 10).toFixed(1)} nm`,
   leaning = () =>
     plan ? Math.atan2(plan.repeats * Math.hypot(...M.AXIS), Math.abs(plan.starts) * (plan.vec ? Math.hypot(...plan.vec) : 1)) : 0; // slant of the teeth
+const isEmpty = i => ![...drawingOf(i).values()].some(v => inStripe(v.p));
+/* One row for each layer, in the order in which they lie along the axis: the last one of the list has the largest z and stands on top. */
 function showTiers() {
   const box = $('tiers'),
-    old = document.activeElement?.id;
+    old = box.contains(document.activeElement) ? document.activeElement.name : '';
   box.hidden = !isSheet();
+  $('walk').hidden = box.hidden || !tiers || tiers.list.length < 2;
   if (box.hidden) return;
-  if (!tiers) {
-    box.innerHTML = '<span>Layers along the extrusion</span><button id="tierAdd">Add a layer</button>';
-    return;
+  if (tiers) {
+    $('walkAt').textContent = `${tiers.at + 1} of ${tiers.list.length}`;
+    $('walkDown').disabled = !tiers.at;
+    $('walkUp').disabled = tiers.at === tiers.list.length - 1;
   }
-  const { list, at, cuts, behind } = tiers,
-    t = list[at],
-    per = perStart(),
-    flag = (j, text) => `<label class="tick"><input type="checkbox" data-cut="${j}"${cuts[j] ? ' checked' : ''}> ${text}</label>`,
-    side = j => (j === 0 || j === list.length ? 'end' : `step to layer ${j === at ? at : at + 2}`);
-  if (list.length < 2) {
-    // One drawing with its ends. Its length is typed at the extrusion length.
+  const per = tiers ? perStart() : 0,
+    flag = (j, text) => `<label class="tick"><input type="checkbox" data-cut="${j}"${tiers.cuts[j] ? ' checked' : ''}> ${text}</label>`;
+  if (!tiers || tiers.list.length < 2) {
+    // One drawing, perhaps with its ends. Its length is typed at the extrusion length.
     box.innerHTML =
-      '<span>Layers along the extrusion</span><button id="tierAdd">Add a layer</button>' +
-      (per > 0 ? `<span>Straight cut</span>${flag(0, 'first end')}${flag(1, 'last end')}` : '');
+      '<span>Layers along the extrusion</span><button data-add="1">Add a layer</button>' +
+      (per > 0 ? `<span>Straight cut</span>${flag(1, 'upper end')}${flag(0, 'lower end')}` : '');
     return;
   }
+  const { list, at, behind } = tiers,
+    full = list.length > 7 ? ' disabled' : '',
+    edge = (j, text) => (per > 0 ? `<tr class="edge"><td></td><td colspan="6">${flag(j, `straight cut ${text}`)}</td></tr>` : ''),
+    number = (name, value, most) => `<input name="${name}" type="number" min="0" max="${most}" value="${value}" aria-label="`,
+    row = (t, i) =>
+      `<tr${i === at ? ' class="open"' : ''} data-row="${i}"><td><button data-tier="${i}" aria-pressed="${i === at}" aria-label="Draw layer ${i + 1}">${i + 1}</button></td>` +
+      (per > 0
+        ? `<td>${number(`starts${i}`, Math.floor(t.length / per), 20)}Starts of layer ${i + 1}"></td><td>${number(`slices${i}`, t.length % per, LONGEST)}Crystal slices of layer ${i + 1}"></td>`
+        : `<td>${number(`slices${i}`, t.length, LONGEST)}Crystal slices of layer ${i + 1}"></td>`) +
+      `<td>${isEmpty(i) ? 'empty' : heightText(t.length)}</td>` +
+      `<td><button data-move="1" data-of="${i}" aria-label="Move layer ${i + 1} up"${i < list.length - 1 ? '' : ' disabled'}>▲</button><button data-move="-1" data-of="${i}" aria-label="Move layer ${i + 1} down"${i ? '' : ' disabled'}>▼</button></td><td><button data-add="1" data-of="${i}" aria-label="Copy layer ${i + 1} above"${full}>▲</button><button data-add="0" data-of="${i}" aria-label="Copy layer ${i + 1} below"${full}>▼</button></td><td><button data-drop="${i}" aria-label="Remove layer ${i + 1}">✕</button></td></tr>`;
   box.innerHTML =
-    '<span>Layers along the extrusion</span>' +
-    `<span id="tierTabs" role="group" aria-label="Layers">${list.map((t, i) => `<button data-tier="${i}" aria-pressed="${i === at}">${i + 1}<small>${t.length} crystal slices</small></button>`).join('')}</span>` +
-    `<button id="tierAdd"${list.length > 7 ? ' disabled' : ''}>Add a layer</button>` +
-    `<div class="tierRow"><b>Layer ${at + 1}</b>` +
-    (per > 0 ? `<label>Starts <input id="tierStarts" type="number" min="0" max="20" value="${Math.floor(t.length / per)}"></label>` : '') +
-    `<label>${per > 0 ? '+ crystal slices' : 'Crystal slices'} <input id="tierLength" type="number" min="0" max="${LONGEST}" value="${per > 0 ? t.length % per : t.length}"></label><span>= ${heightText(t.length)}${per > 0 ? `, next start after ${per} crystal slices` : ''}</span>` +
-    `<button id="tierBack"${at ? '' : ' disabled'}>← Move</button><button id="tierOn"${at < list.length - 1 ? '' : ' disabled'}>Move →</button><button id="tierDrop">Remove</button></div>` +
-    `<div class="tierRow">${per > 0 ? `<span>Straight cut</span>${flag(at, side(at))}${flag(at + 1, side(at + 1))}` : ''}<label>Show behind <select id="tierBehind"><option value="0">Nothing</option><option value="-1"${at ? '' : ' disabled'}>Layer ${at || '–'}</option><option value="1"${at < list.length - 1 ? '' : ' disabled'}>Layer ${at < list.length - 1 ? at + 2 : '–'}</option></select></label></div>`;
+    `<div class="tierRow">Layers along the extrusion</div>` +
+    `<table><thead><tr><th>Layer</th>${per > 0 ? `<th>Starts of ${per}</th><th>+ slices</th>` : '<th>Crystal slices</th>'}<th>Length</th><th>Move</th><th>Copy</th><th></th></tr></thead><tbody>` +
+    edge(list.length, 'at the top') +
+    list
+      .map((t, i) => row(t, i) + edge(i, i ? 'between' : 'at the bottom'))
+      .reverse()
+      .join('') +
+    '</tbody></table>' +
+    `<div class="tierRow"><label>Show behind <select id="tierBehind"><option value="0">Nothing</option><option value="1"${at < list.length - 1 ? '' : ' disabled'}>Layer above</option><option value="-1"${at ? '' : ' disabled'}>Layer below</option></select></label></div>`;
   $('tierBehind').value = list[at + behind] ? behind : 0;
-  if (old && $(old) && box.contains($(old))) $(old).focus();
+  if (old) box.querySelector(`[name="${old}"]`)?.focus();
 }
-function setLength(n) {
-  tiers.list[tiers.at].length = Math.max(1, Math.min(LONGEST, Math.round(n) || 1));
+const walk = by => {
+  openTier(tiers.at + by);
+  update();
+};
+$('walkUp').onclick = () => walk(1);
+$('walkDown').onclick = () => walk(-1);
+function setLength(n, i = tiers.at) {
+  tiers.list[i].length = Math.max(1, Math.min(LONGEST, Math.round(n) || 1));
   update();
 }
 $('tiers').addEventListener('change', e => {
-  const { id, dataset, checked, value } = e.target,
-    per = perStart();
-  if (id === 'tierLength' || id === 'tierStarts') setLength(+$('tierLength').value + (per > 0 ? +$('tierStarts').value * per : 0));
-  else if (dataset.cut) {
+  const { id, name, dataset, checked, value } = e.target,
+    per = perStart(),
+    typed = n => +$('tiers').querySelector(`[name="${n}"]`)?.value || 0;
+  if (name) {
+    const i = +name.match(/\d+/)[0];
+    setLength(typed(`slices${i}`) + typed(`starts${i}`) * per, i);
+  } else if (dataset.cut) {
     tiers.cuts[+dataset.cut] = checked;
     update();
   } else if (id === 'tierBehind') {
@@ -132,31 +176,42 @@ $('tiers').addEventListener('change', e => {
     sketch();
   }
 });
+// The layer that was open stays open, wherever it moves.
+function arrange(list) {
+  const now = tiers.list[tiers.at];
+  tiers.list = list;
+  tiers.at = list.indexOf(now);
+}
 $('tiers').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if (b.id === 'tierAdd') {
-    const copy = new Map(sites);
+  const b = e.target.closest('button'),
+    line = e.target.closest('tr[data-row]');
+  if (!b) {
+    if (!line || e.target.closest('input') || +line.dataset.row === tiers.at) return;
+    openTier(+line.dataset.row);
+    return update();
+  }
+  const { add, tier, move, of, drop } = b.dataset;
+  if (add) {
     if (!tiers) tiers = { list: [{ length: 8 }], at: 0, cuts: [true, true], behind: -1 };
     rest();
-    tiers.list.splice(tiers.at + 1, 0, { length: 4, sites: copy, hidden, past: [], future: [] });
+    if (of) openTier(+of);
+    const to = tiers.at + +add;
+    tiers.list.splice(to, 0, { length: 4, sites: new Map(sites), hidden, past: [], future: [] });
     tiers.cuts.splice(tiers.at + 1, 0, true);
-    openTier(tiers.at + 1);
-  } else if (b.dataset.tier) openTier(+b.dataset.tier);
-  else if (b.id === 'tierBack' || b.id === 'tierOn') {
+    if (!+add) tiers.at++;
+    openTier(to);
+  } else if (tier) openTier(+tier);
+  else if (move) {
     rest();
-    const to = tiers.at + (b.id === 'tierOn' ? 1 : -1);
-    tiers.list.splice(to, 0, tiers.list.splice(tiers.at, 1)[0]);
-    tiers.at = to;
-  } else if (b.id === 'tierDrop') {
-    rest();
-    const { list, at } = tiers;
-    const to = at ? at - 1 : 1;
-    ({ sites, hidden = null, past, future } = list[to]);
-    list.splice(at, 1);
-    tiers.cuts.splice(at ? at : 1, 1);
-    tiers.at = at ? at - 1 : 0;
-    if (list.length < 2) tiers = null;
+    const list = [...tiers.list];
+    list.splice(+of + +move, 0, list.splice(+of, 1)[0]);
+    arrange(list);
+  } else if (drop) {
+    if (+drop === tiers.at) openTier(tiers.at ? tiers.at - 1 : 1);
+    else rest();
+    arrange(tiers.list.filter((_, i) => i !== +drop));
+    tiers.cuts.splice(+drop || 1, 1);
+    if (tiers.list.length < 2) tiers = null;
   } else return;
   update();
 });

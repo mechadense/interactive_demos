@@ -48,7 +48,7 @@ function setStale(on) {
 }
 function setInstant(on) {
   instant = on;
-  $('apply').hidden = on;
+  $('apply').classList.toggle('shown', !on); // it keeps its place, so that Undo and Clear never move
   $('live').classList.toggle('on', on);
   $('live').textContent = on ? 'Apply manually' : 'Apply instantly';
   if (on && stale) update();
@@ -104,7 +104,7 @@ function build() {
   if (tiers && z > 2) N = Math.max(Math.ceil(least / z), Math.round(N / z)) * z; // with layers all teeth must be alike
   if (steps && lattices().some(q => q.along !== alongNow(part, q.index))) ({ list, vec, cleaned, lost } = sort()); // the tooth number changed on the way
   const half = tiers
-    ? (tiers.list.reduce((t, v) => t + v.length, 0) * A * z * W) / Math.hypot(N * A, z * W) / 2
+    ? (drawnLayers().reduce((t, v) => t + v.length, 0) * A * z * W) / Math.hypot(N * A, z * W) / 2
     : extrusion(N, z, W, A, cleaned.length);
   $('repeats').min = least;
   $('repeats').max = Math.max(Math.round((760 * size()) / A), 2 * least, N);
@@ -126,7 +126,7 @@ function build() {
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
   sys = profile = cleaned.length > MOST ? null : M.makeSystem(plan);
   const stack = tiers && stackPlan(plan);
-  if (stack) sys = profile && !stack.why ? M.makeStack(stack) : null;
+  if (stack) sys = (profile || !cleaned.length) && !stack.why ? M.makeStack(stack) : null;
   share = null;
   clearTimeout(probe);
   if (sys && !steps && !stack)
@@ -142,12 +142,13 @@ function build() {
   showWhat();
   lastWrap = $('wrap').value; // the unrolled version of two lattices would be strained in itself
   makeFlat =
-    sys && !steps && !stack
+    sys && !steps
       ? () => {
           const S = M.flatten(sys),
-            R = M.relax(S, 3000, 800);
+            R = M.relax(S, 3000, stack ? 300 : 800);
           S.long = Math.min(2 * Math.PI * sys.R0, sheet ? (flatRacks ? 10 : 5) * half : 90 * size());
           straight = { S, X: R.X, E: R.E, done: R.done, hold: sys.bonds.map(() => 0), life: '' };
+          if (stack) easeFlat();
         }
       : null;
   if (makeFlat && !$('flatFig').hidden) makeFlat();
@@ -230,8 +231,14 @@ function build() {
     refit = false;
     fitSketch();
   }
-  const spot = sheet ? $('right').parentElement : $('clear');
-  if ($('zooms').previousElementSibling !== spot) spot.after($('zooms'));
+  // Brush, zoom and layers stand together below the stripe. A single rod has no stripe, there they join the other tools.
+  if ([$('brushRow'), $('zooms'), $('fit')].some(e => $('strip').contains(e) !== sheet)) {
+    if (sheet) $('strip').append($('brushRow'), $('zooms'), $('walk'), $('fit'));
+    else {
+      $('elements').after($('brushRow'));
+      $('clear').after($('zooms'), $('fit'));
+    }
+  }
   stepText();
   showLines();
   showTiers();

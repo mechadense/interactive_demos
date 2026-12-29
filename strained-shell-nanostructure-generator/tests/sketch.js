@@ -4,6 +4,13 @@ const { open, run } = require('./browser.js');
 
 run(async check => {
   const { browser, page, errors } = await open();
+  const seen = () => page.evaluate(() => ['brush', 'less', 'undo'].every(i => $(i).offsetParent !== null));
+  for (const cell of ['rod 110', 'sheet 110', 'steps 110', 'rod 100']) {
+    await page.click(`[data-cell="${cell}"]`);
+    await page.waitForTimeout(400);
+    check(`brush and zoom are there: ${cell}`, await seen());
+  }
+  await page.click('[data-cell="rod 110"]');
   const text = id => page.evaluate(i => document.getElementById(i).textContent, id);
   const rest = () => page.waitForTimeout(700);
   const load = async (key, name) => {
