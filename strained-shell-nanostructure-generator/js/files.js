@@ -136,7 +136,11 @@ const designNow = () => {
     inner: pointsInNow(),
     clash: $('clash').value,
     single: $('single').checked,
-    design: { ...p, sites: mine(sites), tiers: p.tiers && { ...p.tiers, list: p.tiers.list.map(t => ({ ...t, sites: mine(t.sites) })) } }
+    design: {
+      ...p,
+      sites: mine(sites),
+      tiers: p.tiers && { ...p.tiers, list: p.tiers.list.map((t, i) => ({ ...t, sites: asLayer(i, () => mine(t.sites)) })) }
+    }
   };
 };
 function pick(input, use) {

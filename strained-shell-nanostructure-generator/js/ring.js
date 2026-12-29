@@ -76,7 +76,8 @@ function build() {
   $('starts').min = steps ? 8 : -48;
   document.querySelectorAll('.sheet').forEach(e => (e.hidden = !sheet));
   document.querySelectorAll('.endless').forEach(e => (e.hidden = !sheet || !!tiers));
-  $('extrusion').hidden = !sheet || tiers?.list.length > 1;
+  $('extrusion').hidden = !sheet;
+  $('extrusion').classList.toggle('several', tiers?.list.length > 1); // their lengths stand in the table
   document.querySelectorAll('.steps').forEach(e => (e.hidden = !steps));
   $('hName').textContent = 'Gear teeth = thread starts';
   $('sizeName').textContent = starts ? 'Slant and size, 0 = straight teeth' : 'Ring size';
@@ -104,7 +105,9 @@ function build() {
   if (tiers && z > 2) N = Math.max(Math.ceil(least / z), Math.round(N / z)) * z; // with layers all teeth must be alike
   if (steps && lattices().some(q => q.along !== alongNow(part, q.index))) ({ list, vec, cleaned, lost } = sort()); // the tooth number changed on the way
   const half = tiers
-    ? (drawnLayers().reduce((t, v) => t + v.length, 0) * A * z * W) / Math.hypot(N * A, z * W) / 2
+    ? ((tiers.solo ? tiers.list[tiers.at].length : drawnLayers().reduce((t, v) => t + v.length, 0)) * A * z * W) /
+      Math.hypot(N * A, z * W) /
+      2
     : extrusion(N, z, W, A, cleaned.length);
   $('repeats').min = least;
   $('repeats').max = Math.max(Math.round((760 * size()) / A), 2 * least, N);
@@ -125,8 +128,9 @@ function build() {
   plan = { rod: list, vec, out, repeats: N, starts, patch: $('patch').value, clash, elements: elementAt };
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
   sys = profile = cleaned.length > MOST ? null : M.makeSystem(plan);
-  const stack = tiers && stackPlan(plan);
+  const stack = tiers && !tiers.solo && stackPlan(plan);
   if (stack) sys = (profile || !cleaned.length) && !stack.why ? M.makeStack(stack) : null;
+  if (sys && stack) sys.layers = stack.tiers.map(t => t.at); // empty layers are left out
   share = null;
   clearTimeout(probe);
   if (sys && !steps && !stack)
@@ -466,6 +470,10 @@ function warn() {
     t.push(
       `<b>Too many foreign atoms.</b> ${Math.round((100 * guests.length) / four.length)} % of the four-bonded atoms are ${[...new Set(guests.map(a => names[a.el]))].join(' and ')}. The rod still has the length of the ${CRYSTAL[mat]} crystal, so above about 10 % the result is no longer meaningful.`
     );
+  if (sys?.touching?.size)
+    t.push(
+      `<b>Layers collide.</b> ${sys.touching.size} atoms of different lattices touch between two layers (pink in the 3D view). Leave a crystal slice or a ring free there.`
+    );
   if (share !== null && share < SOFT)
     t.push('<b>Soft to bend.</b> Bending changes almost only bond angles. A thicker cross-section would be much stiffer.');
   const tip = sys && !sys.vec && !sys.block && sys.pieces < 2 ? Math.abs(M.roll(sys, rel.X)) : 0;
@@ -510,7 +518,8 @@ function dress(sys, s, held, hide, out = null) {
   });
   const strain = i =>
     pulls ? outColour(out[i] ?? null) : ang ? angColour(s.m.bend[i]) : worst[i].l < AGE ? atomColour(worst[i].l) : pushColour(push[i]);
-  const stuck = i => sys.stuck?.has(host[i]) && H[i]; // H atoms that clash and could not be avoided
+  // H atoms that clash and could not be avoided, and atoms of different lattices that touch
+  const stuck = i => (sys.stuck?.has(host[i]) && H[i]) || sys.touching?.has(i);
   const tones = sys.atoms.map((a, i) => c01(sys.block && stuck(i) ? [255, 60, 170] : strain(host[i]))),
     radius = el => (full ? VDWS[mat][el] : form === 'stick' ? (el === 'H' ? 0.07 : 0.15) : RADIUS[el]);
   const risky = sys.atoms.map((a, i) => !ang && !plainEl && worst[i].l < AGE); // these atoms show as balls between the sticks

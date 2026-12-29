@@ -7,6 +7,7 @@ They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev)
 | `node tests/examples.js 110` (also `100`, `111`) | Every example gives the same ring as before (`expected-….json`). After an intended change, store the new results with `--write`. |
 | `node tests/pairs.js` | Every moving pair meshes. `node tests/pairs.js 0 3`, `1 3` and `2 3` share the work between three windows. |
 | `node tests/layers.js` | Parts from several drawings along the rod: lengths, order, straight cuts, saving |
+| `node tests/hubs.js` | Layers with different transition lines: gaps, undo, primary lattice, the gear with a balanced hub |
 | `node tests/sketch.js` | Number fields, separate pieces, extrusion length |
 | `node tests/lines.js` | Several lattices: transition lines, what each lattice keeps of its sketch, neutral fibers. `1` and `2` run one half each. |
 | `node tests/crystals.js` | Lattices of different crystals in one gear |

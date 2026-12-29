@@ -64,6 +64,13 @@ const TWIST = (x, y) => {
     h = Math.abs(Math.round(x / 1.2611)) / 2;
   return wedge(12, 9, 4, 8)(x, y) || (z >= -22 && z <= -17) || (z < 0 && z > -17 && h <= 1 + Math.abs(z + 11.5) / 4 + 0.01);
 }; // for 45° teeth, one slice lost
+/* Hub for TWIST with two lattices of its own. The outer one is the inner one of the gear. Thicknesses are chosen so that hub and gear, each alone, have their common
+   neutral fiber at the same height. Then neither pulls the other in or out. */
+const HUB = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2;
+  return (z <= -13 && z >= -22) || (z <= -36 && z >= -41) || (z < -22 && z > -36 && h <= 1 + Math.abs(z + 30.5) / 4 + 0.01);
+};
 // Nested rings of `thick` layers with a pillar between each two, one slice per tooth less from ring to ring. teeth sets how far the rings lie apart, in atom layers.
 const nested = (teeth, count, floor, thick, tooth = wedge(12, 9, floor, 8)) => {
   const far = teeth * 0.45012,
@@ -189,6 +196,21 @@ const EXAMPLES = {
       { line: -11.5, lost: 1 },
       '100'
     ],
+    hubs: [
+      'Gear with 45° teeth and a balanced hub, lattices differ by layer',
+      TWIST,
+      'steps',
+      288,
+      24,
+      'swap',
+      12,
+      'apart',
+      '',
+      { line: -11.5, lost: 1 },
+      '100',
+      false,
+      [[3, { fill: HUB, in: [-11.5, -30.5], lost: [1, 1] }], [6], [3, { fill: HUB, in: [-11.5, -30.5], lost: [1, 1] }]]
+    ],
     stack3: stack(24, 3, 5, 5),
     twist3: (() => {
       const e = stack(24, 3, 5, 5);
@@ -244,6 +266,21 @@ const EXAMPLES = {
     stator: ['Twisted housing, five teeth inward', wedge(13, 10, 4, 6), 'sheet', 45, 5, 'swap', 13, true, '', null, undefined, true],
     gear: ['Straight gear, meshing teeth', FLANK, 'sheet', 0, 24, 'swap', 8, true],
     hub: ['Straight gear with a hub, two layers', FLANK, 'sheet', 0, 24, 'swap', 8, true, '', null, undefined, false, [[8], [6, 0]]],
+    small: [
+      'Small straight gear with 12 teeth and a long hub',
+      FLANK,
+      'sheet',
+      0,
+      12,
+      'swap',
+      8,
+      true,
+      '',
+      null,
+      undefined,
+      false,
+      [[6], [14, 0]]
+    ],
     hub45: [
       'Gear with 45° teeth and two hubs, three layers',
       FLANK,
@@ -417,16 +454,27 @@ function dressUp() {
   }
   for (const v of sites.values()) if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
 }
-// Layers of an example: [length, height in atom layers up to which its drawing is kept].
+// Layers of an example: [length, height in atom layers up to which its drawing is kept] or [length, { fill, in, lost }] with a drawing and lines of its own.
 function pile(spec) {
   const whole = sites,
     u = unit(M.OUT[outward]);
   part = null;
   tiers = {
-    at: spec.findIndex(([, top]) => top === undefined),
+    at: spec.findIndex(([, how]) => how === undefined),
     behind: -1,
     cuts: [true, ...spec.map(() => true)],
-    list: spec.map(([length, top = Infinity]) => {
+    list: spec.map(([length, how = Infinity]) => {
+      if (how.fill) {
+        const list = FIELD.map(p => [p, flat(p).map(v => v / size())]).filter(([, q]) => how.fill(...q));
+        return {
+          length,
+          sites: new Map(list.map(([p]) => [p.join(), { p, el: 'C' }])),
+          lines: copyLines({ ...lines, in: how.in, lost: { in: how.lost, out: [] }, want: { in: how.in.length, out: 0 } }),
+          past: [],
+          future: []
+        };
+      }
+      const top = how;
       sites = new Map(
         [...whole].filter(([, v]) => Math.round((dot(v.p, u) * M.U) / size() / 0.89175) <= top).map(([k, v]) => [k, { ...v }])
       );
@@ -564,20 +612,26 @@ function turnTo(to) {
     inside = new Set(part ? [...sites.keys()].filter(k => inStripe(sites.get(k).p)) : []),
     move = p => M.reduce(add(R(p), t)).q;
   const others = tiers ? tiers.list.filter((t, i) => i !== tiers.at) : [];
-  for (const t of others) for (const [k, v] of t.sites) if (inStripe(v.p)) inside.add(k);
+  const insides = [];
+  eachOther(t => insides.push(new Set([...t.sites].filter(([, v]) => inStripe(v.p)).map(([k]) => k))));
   // The parts of each lattice's sketch that the lines hide move along.
-  const rests = [hidden, ...others.map(t => t.hidden)].map(h =>
-    eachHidden(h, (m, i) => [...m.values()].map(v => [M.homeIn(v.p, periodOf(i)).l === 0, { ...v, p: move(v.p) }]))
-  );
-  const all = [sites, ...past, ...future, ...others.map(t => t.sites)].map(m =>
-    [...m].map(([k, v]) => [inside.has(k), { ...v, p: move(v.p) }])
-  );
+  const restMoved = h => eachHidden(h, (m, i) => [...m.values()].map(v => [M.homeIn(v.p, periodOf(i)).l === 0, { ...v, p: move(v.p) }])),
+    rests = [restMoved(hidden)];
+  eachOther(t => rests.push(restMoved(t.hidden)));
+  const mine = 1 + past.length + future.length,
+    all = [sites, ...past, ...future, ...others.map(t => t.sites)].map((m, n) =>
+      [...m].map(([k, v]) => [(n < mine ? inside : insides[n - mine]).has(k), { ...v, p: move(v.p) }])
+    );
   outward = to;
   if (isSheet()) start = (flip ? -(start + w) : start) + c;
-  if (lines) lines = { ...lines, in: lines.in.map(v => v + dot(t, O)), out: lines.out.map(v => v + dot(t, O)) };
+  const shifted = l => l && { ...l, in: l.in.map(v => v + dot(t, O)), out: l.out.map(v => v + dot(t, O)) };
+  lines = shifted(lines);
+  for (const t of others) t.lines = shifted(t.lines);
   sites = new Map();
   sort(); // new borders
-  const maps = all.map(l => {
+  // f with the lines of the layer that list n belongs to
+  const theirs = (n, f) => (n < 0 ? f() : asLayer(tiers.list.indexOf(others[n]), f));
+  const settled = l => {
     const m = new Map();
     for (const [mine, v] of l) if (!mine && !(part && inStripe(v.p))) m.set(v.p.join(), v);
     for (const [mine, v] of l)
@@ -588,26 +642,29 @@ function turnTo(to) {
         if (k !== v.p.join() && !m.has(v.p.join())) m.set(v.p.join(), v);
       }
     return m;
-  });
+  };
+  const maps = all.map((l, n) => theirs(n - mine, () => settled(l)));
   sites = maps[0];
-  const turned = rests.map(h =>
-    eachHidden(
-      h,
-      (l, i) =>
-        new Map(
-          // Inside the stripe wins where two end up in one place.
-          l
-            .sort((a, b) => a[0] - b[0])
-            .flatMap(([mine, v]) => {
-              const p = mine ? M.homeIn(v.p, periodOf(i)).q : v.p;
-              return mine
-                ? [
-                    [v.p.join(), v],
-                    [p.join(), { ...v, p }]
-                  ]
-                : [[v.p.join(), v]];
-            })
-        )
+  const turned = rests.map((h, n) =>
+    theirs(n - 1, () =>
+      eachHidden(
+        h,
+        (l, i) =>
+          new Map(
+            // Inside the stripe wins where two end up in one place.
+            l
+              .sort((a, b) => a[0] - b[0])
+              .flatMap(([mine, v]) => {
+                const p = mine ? M.homeIn(v.p, periodOf(i)).q : v.p;
+                return mine
+                  ? [
+                      [v.p.join(), v],
+                      [p.join(), { ...v, p }]
+                    ]
+                  : [[v.p.join(), v]];
+              })
+          )
+      )
     )
   );
   hidden = turned[0];
@@ -705,17 +762,18 @@ const said = el => {
   return [...new Set(all.map(i => crystalOf(i)))].map(c => M.MATERIALS[c].names[el]).join('/');
 };
 /* Drawn atoms when a lattice becomes another crystal. The own atom and its two best replacements become those of the new crystal, all others stay the elements they are.
-   N and P of diamond both become P in silicon, and that P becomes N in diamond. Then only undo leads back. was: crystal of every lattice before the change. */
+   N and P of diamond both become P in silicon, and that P becomes N in diamond. Then only undo leads back. was: crystals of the lattices of every layer before the change. */
 let turnedText = '';
 const role = (el, from, to) => ('CNO'.includes(el) ? el : to.letter(from.names[el]));
 function convert(was) {
   const seen = new Map();
+  let old = was[tiers ? tiers.at : 0];
   const turn = (m, lattice) =>
     m &&
     new Map(
       [...m].map(([k, v]) => {
         const i = lattice(v),
-          [from, to] = [M.MATERIALS[was[i] ?? crystalOf(i)], M.MATERIALS[crystalOf(i)]];
+          [from, to] = [M.MATERIALS[old[i] ?? crystalOf(i)], M.MATERIALS[crystalOf(i)]];
         if (from === to) return [k, v];
         const el = role(v.el, from, to);
         if (v.el !== 'C') seen.set([i, v.el].join(), { from: from.names[v.el], to: to.names[el], back: role(el, to, from) === v.el });
@@ -726,8 +784,11 @@ function convert(was) {
     sites: turn(o.sites, v => (isSteps() && lines ? bandOf(v.p, lines) : 0)),
     hidden: o.hidden && Object.fromEntries(Object.entries(o.hidden).map(([i, m]) => [i, turn(m, () => +i)]))
   });
-  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) Object.assign(t, all(t));
   ({ sites, hidden } = all({ sites, hidden }));
+  eachOther((t, i) => {
+    old = was[i] || {};
+    Object.assign(t, all(t));
+  });
   const list = [...seen.values()],
     said = [...new Set(list.map(o => (o.from === o.to ? `${o.from} stayed ${o.to}` : `${o.from} became ${o.to}`)))].sort(),
     lossy = list.some(o => !o.back);
@@ -739,7 +800,10 @@ function sayTurned(id) {
   for (const e of document.querySelectorAll('.turned')) e.textContent = '';
   $(id).textContent = turnedText;
 }
-const crystalsNow = () => Object.fromEntries([0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].map(i => [i, crystalOf(i)]));
+const crystalsNow = () =>
+  (tiers ? tiers.list.map((_, i) => linesIn(i)) : [lines]).map(l =>
+    Object.fromEntries([0, ...(isSteps() && l ? linesOf(l) : []).map(o => o.index)].map(i => [i, crystalOf(i, l)]))
+  );
 // Everything that names crystals: one for the whole part, or one for each lattice.
 function showCrystals() {
   const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a),
@@ -783,6 +847,7 @@ function relabel() {
     dot('background:radial-gradient(#fff 28%,#7b8492 32%)', 'placed to avoid H overlap') +
     dot('border:2px dashed #7b8492', 'left out') +
     dot('border:2.5px solid #d01c8b', 'floppy chain') +
+    dot('background:#ff3caa', 'in the 3D view: atoms too close to each other. This has nothing to do with the Morse limit') +
     abc;
   showElements();
   showCrystals();

@@ -43,7 +43,7 @@ function info(name, m, rel) {
     $('badge').style.background = css(c);
     $('badge').style.color = dark ? '#fff' : '#10131a';
     $('badge').textContent =
-      `Worst bond${T ? ` at ${T} K` : ''}: ${open ? 'still computing …' : T ? lifetime(best) : best === -Infinity ? 'breaks' : 'holds'}${lone && T ? ', constant pull' : ''}`;
+      `Worst bond${T ? ` at ${T} K` : ''}: ${open ? 'still computing …' : T ? lifetime(best) : best === -Infinity ? 'breaks' : 'holds'}${lone && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
   }
   const H = b => sys.atoms[b.i].el === 'H' || sys.atoms[b.j].el === 'H',
     count = e => sys.atoms.filter(a => a.el === e).length,

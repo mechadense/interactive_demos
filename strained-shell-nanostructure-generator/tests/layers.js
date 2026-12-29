@@ -42,7 +42,14 @@ run(async check => {
   await page.click('[data-cell="rod 111"]');
   await page.setInputFiles('#designFile', file);
   const again = await ready();
-  check('save and load', again === turned, again);
+  // The relaxation works in slices of time, so the last digit can differ.
+  const parts = t => t.split('Bond stretch'),
+    numbers = t => [...parts(t)[1].matchAll(/[\d.]+/g)].map(Number);
+  check(
+    'save and load',
+    parts(again)[0] === parts(turned)[0] && numbers(again).every((v, i) => Math.abs(v - numbers(turned)[i]) < 0.2),
+    again
+  );
 
   // The flat version of a part with layers.
   await load('hub');
@@ -91,6 +98,40 @@ run(async check => {
   await page.click('#live');
   check('buttons stay in place', (await places()) === before);
   await page.click('#live');
+
+  // Quick look at one layer alone, as if it went on forever.
+  await load('hub');
+  const whole = await page.evaluate(() => sys.atoms.length);
+  await page.click('#slice');
+  await ready();
+  const one = await page.evaluate(() => [sys.atoms.length, !!sys.block, tiers.list.length]);
+  check('several layers, only the open one', one[0] < whole / 4 && !one[1] && one[2] === 2, one.join());
+  await page.click('#finite');
+  await ready();
+  check('and back to the whole part', (await page.evaluate(() => sys.atoms.length)) === whole);
+
+  const small = await load('small');
+  check('small gear with a long hub', good(small), small);
+  const sticking = () =>
+    page.evaluate(() => {
+      const H = new Set(sys.bonds.flatMap(b => (sys.atoms[b.j].el === 'H' ? [b.i] : [])));
+      return [...H].filter(i => 'NMV'.includes(sys.atoms[i].el)).length + ' of ' + sys.trimmed;
+    });
+  check('O instead of NH where a flank is cut', (await sticking()) === '0 of 6', await sticking());
+
+  // H atoms on painted germanium stay, but never on top of each other.
+  await load('hub');
+  const close = await page.evaluate(() => {
+    for (const [k, v] of sites) if (v.p.join() === '0 0 4'.split(' ').join() || v.p.join() === '2 2 4') sites.delete(k);
+    sites.set('1,1,5', { p: [1, 1, 5], el: 'Y' });
+    update();
+    const X = rel.X;
+    let least = 9;
+    for (const [i, j, id] of sys.hh)
+      if (id === sys.ids[0]) least = Math.min(least, Math.hypot(...[0, 1, 2].map(d => X[3 * i + d] - X[3 * j + d])));
+    return [least, sys.clashing, $('note').textContent];
+  });
+  check('H atoms keep apart', close[0] > 0.7, close.join(' | '));
 
   const both = await load('hub45');
   check('45° gear with two hubs', good(both), both);
