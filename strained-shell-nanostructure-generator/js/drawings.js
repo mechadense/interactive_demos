@@ -319,6 +319,21 @@ const EXAMPLES = {
     thread: ['Screw thread, trapezoid teeth', TRAP, 'sheet', 110, 1, 'swap', 4, false, '', null, '110'],
     slanted: ['Slanted gear, trapezoid teeth', TRAP, 'sheet', 28, 40, 'swap', 4, false, '', null, '110'],
     gear: ['Straight gear, trapezoid teeth', TRAP, 'sheet', 0, 40, 'swap', 4, false, '', null, '110'],
+    hubH: [
+      'Straight gear with a long hub, H only',
+      tooth(4, 0, 4.8, 8, 0.5, 0.33, 0.1),
+      'sheet',
+      0,
+      16,
+      'h',
+      4,
+      false,
+      '',
+      null,
+      '110',
+      false,
+      [[3], [6, -1, true]]
+    ],
     ...facing('112', 7, 39, 92, tooth(7, 0.7, 3.6, 8, 0.5, 0.33, 0.1), disc(0, 0, 1.6), 10),
     ...pillar('112', 6, 30, -13, duo(6, 30, 2.5, 4.6, 3.4, 5, 0, 1.3, 0.35, -13, U0 / RT6))
   }
@@ -427,7 +442,7 @@ function load(name) {
       }
     for (const v of sites.values()) if (!inStripe(v.p)) v.el = own(column(v.p))?.el || 'C';
   }
-  if (e[10] && wrap === 'sheet') {
+  if (e[10] && wrap === 'sheet' && !e[12]) {
     const { list, vec } = sort();
     settle(
       M.makeSystem({
@@ -454,7 +469,8 @@ function dressUp() {
   }
   for (const v of sites.values()) if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
 }
-// Layers of an example: [length, height in atom layers up to which its drawing is kept] or [length, { fill, in, lost }] with a drawing and lines of its own.
+// Layers of an example: [length, height in atom layers up to which its drawing is kept, true to add no N or O to it]
+// or [length, { fill, in, lost }] with a drawing and lines of its own.
 function pile(spec) {
   const whole = sites,
     u = unit(M.OUT[outward]);
@@ -463,7 +479,7 @@ function pile(spec) {
     at: spec.findIndex(([, how]) => how === undefined),
     behind: -1,
     cuts: [true, ...spec.map(() => true)],
-    list: spec.map(([length, how = Infinity]) => {
+    list: spec.map(([length, how = Infinity, plain]) => {
       if (how.fill) {
         const list = FIELD.map(p => [p, flat(p).map(v => v / size())]).filter(([, q]) => how.fill(...q));
         return {
@@ -478,7 +494,7 @@ function pile(spec) {
       sites = new Map(
         [...whole].filter(([, v]) => Math.round((dot(v.p, u) * M.U) / size() / 0.89175) <= top).map(([k, v]) => [k, { ...v }])
       );
-      if (top < Infinity) dressUp();
+      if (top < Infinity && !plain) dressUp();
       return { length, sites, past: [], future: [] };
     })
   };
