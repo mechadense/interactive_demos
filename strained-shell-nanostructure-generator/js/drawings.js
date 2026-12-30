@@ -2,8 +2,7 @@
 // Examples, and the drawings kept for every rod direction, ring type and outward direction.
 /* Cross-section sketcher. The view looks against the rod direction. Each dot is a whole column of atoms.
    Along ⟨1 1 0⟩ and ⟨1 0 0⟩ it holds one atom per repeat, along ⟨1 1 1⟩ a bonded pair. */
-const MOST = 400,
-  fields = {},
+const fields = {},
   flat = p => [dot(p, RIGHT) * M.U, dot(p, UP) * M.U];
 // sites: column → {p, el}. start: left edge of the stripe in lattice steps.
 // Every rod direction, ring type and class of outward directions has its own drawing with its settings: desk['110 sheet 100']. seat: the one in use, last: the latest per rod direction (and ring type).

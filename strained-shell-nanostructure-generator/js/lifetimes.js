@@ -100,7 +100,7 @@ function holdAll() {
       s.held.add(q);
       todo.shift();
     }
-    $('busy').textContent = todo.length > 3 ? `Opening bond ${all - todo.length} of ${all}` : '';
+    if (!easeOff) $('busy').textContent = todo.length > 3 ? `Opening bond ${all - todo.length} of ${all}` : '';
     if (todo.length) {
       holding = setTimeout(go);
       if (Date.now() - drawn > Math.max(1500, 8 * cost)) {
@@ -139,7 +139,7 @@ function pullAll() {
       list[i++] = o.value;
       job = null;
     }
-    $('busy').textContent = i < s.atoms.length ? `Pulling out atom ${i + 1} of ${s.atoms.length}` : '';
+    if (!easeOff) $('busy').textContent = i < s.atoms.length ? `Pulling out atom ${i + 1} of ${s.atoms.length}` : '';
     if (i < s.atoms.length) pulling = setTimeout(go);
     else {
       pulled = { of: s, list };

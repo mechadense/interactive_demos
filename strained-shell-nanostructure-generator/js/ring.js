@@ -60,6 +60,7 @@ function changed() {
   $('note').textContent = 'The drawing has changed. Press Apply to compute the new ring.';
   sketch();
 }
+let noteNow = null; // makes the text about the present ring
 let built = null; // the drawing the current ring was made from
 function build() {
   M.single($('single').checked);
@@ -77,6 +78,7 @@ function build() {
   document.querySelectorAll('.sheet').forEach(e => (e.hidden = !sheet));
   document.querySelectorAll('.endless').forEach(e => (e.hidden = !sheet || !!tiers));
   $('extrusion').hidden = !sheet;
+  $('wholeNote').hidden = sheet && !!starts;
   $('extrusion').classList.toggle('several', tiers?.list.length > 1); // their lengths stand in the table
   document.querySelectorAll('.steps').forEach(e => (e.hidden = !steps));
   $('hName').textContent = 'Gear teeth = thread starts';
@@ -102,7 +104,7 @@ function build() {
   if (steps) wanted = { ...wanted, steps: Math.min(steepest, wanted.steps || 0) };
   let N = Math.max(least, wanted[$('wrap').value] || 0);
   const z = Math.abs(starts);
-  if (tiers && z > 2) N = Math.max(Math.ceil(least / z), Math.round(N / z)) * z; // with layers all teeth must be alike
+  if (tiers && z) N = Math.max(Math.ceil(least / z), Math.round(N / z)) * z; // with layers all teeth must be alike
   if (steps && lattices().some(q => q.along !== alongNow(part, q.index))) ({ list, vec, cleaned, lost } = sort()); // the tooth number changed on the way
   const half = tiers
     ? ((tiers.solo ? tiers.list[tiers.at].length : drawnLayers().reduce((t, v) => t + v.length, 0)) * A * z * W) /
@@ -140,7 +142,7 @@ function build() {
   $('weakBox').hidden = $('patch').value !== 'swap';
   $('trimBox').hidden = !tiers;
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
-  sys = profile = cleaned.length > MOST ? null : M.makeSystem(plan);
+  sys = profile = cleaned.length > atomLimit() ? null : M.makeSystem(plan);
   const stack = tiers && !tiers.solo && stackPlan(plan);
   if (stack) sys = (profile || !cleaned.length) && !stack.why ? M.makeStack(stack) : null;
   if (sys && stack) sys.layers = stack.tiers.map(t => t.at); // empty layers are left out
@@ -154,7 +156,7 @@ function build() {
     }, 200);
   const loose = lost;
   rel = sys && M.relax(sys, steps ? 5000 : 3000, stack ? 500 : steps ? 2500 : 1500);
-  easeOn = !!(sys && stack && !rel.done);
+  easeOn = !!(sys && !rel.done);
   straight = null;
   showWhat();
   lastWrap = $('wrap').value; // the unrolled version of two lattices would be strained in itself
@@ -164,20 +166,19 @@ function build() {
           const S = M.flatten(sys),
             R = M.relax(S, 3000, stack ? 300 : 800);
           S.long = Math.min(2 * Math.PI * sys.R0, sheet ? (flatRacks ? 10 : 5) * half : 90 * size());
-          straight = { S, X: R.X, E: R.E, done: R.done, hold: sys.bonds.map(() => 0), life: '' };
-          if (stack) easeFlat();
+          straight = { S, X: R.X, E: R.E, done: R.done, grad: R.grad, memory: R.memory, hold: sys.bonds.map(() => 0), life: '' };
         }
       : null;
   if (makeFlat && !$('flatFig').hidden) makeFlat();
-  $('note').textContent =
-    stack && (stack.why || sys)
-      ? stack.why || stackNote()
+  noteNow = () =>
+    stack && (stack.why || sys || profile)
+      ? stack.why || (sys ? stackNote() : 'At this length the part does not hold together all the way around the axis. Make it longer.')
       : !list.length
         ? sites.size
           ? 'The stripe is empty. Draw in it or move it.'
           : 'Draw some atoms to start.'
-        : cleaned.length > MOST
-          ? `${cleaned.length} atoms per crystal slice. The limit is ${MOST}.`
+        : cleaned.length > atomLimit()
+          ? overLimit(cleaned.length)
           : !cleaned.length
             ? 'No continuous rod yet. Every atom needs at least two bonds.'
             : `${cleaned.length} atoms per crystal slice` +
@@ -200,7 +201,8 @@ function build() {
               (sys.misfit
                 ? ` ${sys.misfit} painted ${said('N')} or ${said('O')} no longer fit${sys.misfit > 1 ? '' : 's'} and count${sys.misfit > 1 ? '' : 's'} as ${said('C')}.`
                 : '') +
-              (rel.done ? '' : ' Relaxation stopped early, forces have not vanished.');
+              (rel.done ? '' : ' Not fully relaxed yet.');
+  $('note').textContent = noteNow();
   showEnds();
   $('noRing').hidden = !!sys;
   $('noRing').textContent = sys ? '' : $('note').textContent;

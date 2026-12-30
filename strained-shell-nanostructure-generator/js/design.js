@@ -133,13 +133,13 @@ const Design = (() => {
     )
       throw new Error('bad settings');
     const sites = atomsOf(o.atoms),
-      list = Array.isArray(o.layers) && o.layers.length > 0 && o.layers.length < 9 && o.ring !== 'rod' ? o.layers : null,
+      list = Array.isArray(o.layers) && o.layers.length > 0 && o.ring !== 'rod' ? o.layers : null,
       tiers = list && {
         at: list[o.layer] ? o.layer : 0,
         behind: -1,
         cuts: [...list, 0].map((_, i) => !!o.cuts?.[i]),
         list: list.map(t => ({
-          length: whole(t.length) ? Math.min(60, Math.max(1, t.length)) : 1,
+          length: whole(t.length) ? Math.max(1, t.length) : 1,
           sites: atomsOf(t.atoms),
           lines: o.ring === 'steps' && t.lines ? linesFrom(t) : undefined, // files from before have one set of lines for all layers
           hidden: restOf(t.behind),

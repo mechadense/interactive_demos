@@ -14,16 +14,22 @@ function structure(name) {
 function fileText(kind, name = 'relaxed') {
   const bed = name === 'flat',
     { atoms, bonds } = structure(name),
-    title = bed
-      ? `Straight ${CRYSTAL[mat]} ${sys.vec ? 'rack' : 'rod'}, along ${dir}, relaxed${rack?.best ? '. Two racks, placed as rigid bodies' : ''}`
-      : sys.block
-        ? `Strained ${CRYSTAL[mat]} gear, rod along ${dir}, ${sys.N} teeth, layers of ${tiers.list.map(t => t.length).join(' and ')} crystal slices, ends relaxed`
-        : `Strained ${CRYSTAL[mat]} ring, rod along ${dir}, ${sys.N} crystal slices${sys.vec ? `, ${$('starts').value} starts` : ''}`,
-    open = bed
-      ? ''
-      : sys.vec
-        ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + names.H + ', ' + names.N + ' and ' + names.O + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} crystal slices around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
-        : '';
+    title =
+      name === 'mapped'
+        ? `${CRYSTAL[mat]}, rod along ${dir}, wrapped onto a cylinder, NOT relaxed`
+        : name === 'straight'
+          ? `${CRYSTAL[mat]} rod along ${dir}, straight crystal, NOT relaxed`
+          : bed
+            ? `Straight ${CRYSTAL[mat]} ${sys.vec ? 'rack' : 'rod'}, along ${dir}, relaxed${rack?.best ? '. Two racks, placed as rigid bodies' : ''}`
+            : sys.block
+              ? `Strained ${CRYSTAL[mat]} gear, rod along ${dir}, ${sys.N} teeth, layers of ${tiers.list.map(t => t.length).join(' and ')} crystal slices, ends relaxed`
+              : `Strained ${CRYSTAL[mat]} ring, rod along ${dir}, ${sys.N} crystal slices${sys.vec ? `, ${$('starts').value} starts` : ''}`,
+    open =
+      name === 'straight' || bed
+        ? ''
+        : sys.vec
+          ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + names.H + ', ' + names.N + ' and ' + names.O + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} crystal slices around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
+          : '';
   return molText(kind, title, open, atoms, bonds);
 }
 function molText(kind, title, open, atoms, bonds) {
@@ -115,15 +121,18 @@ async function saveText(filename, data, known = false) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-for (const box of ['export', 'exportFlat'])
-  $(box).addEventListener('click', async e => {
+for (const box of [$('export'), $('exportFlat'), ...document.querySelectorAll('.exportEarly')])
+  box.addEventListener('click', async e => {
     const kind = e.target.dataset.file;
     if (!kind || !sys) return;
-    const bed = box === 'exportFlat',
-      data = new Blob([fileText(kind, bed ? 'flat' : 'relaxed')], { type: 'text/plain' }),
-      filename = bed
-        ? `straight-${names.C}-${dir}${rack?.best ? '-pair' : ''}.${kind}`
-        : `ring-${names.C}-${dir}-${sys.N}x${sys.h ? Math.abs(sys.h) : 0}${partner?.mate ? '-' + partner.kind : partner?.best ? '-pair' : ''}.${kind}`;
+    const from = box.dataset.from,
+      bed = box.id === 'exportFlat',
+      data = new Blob([fileText(kind, from || (bed ? 'flat' : 'relaxed'))], { type: 'text/plain' }),
+      filename = from
+        ? `${from}-not-relaxed-${names.C}-${dir}.${kind}`
+        : bed
+          ? `straight-${names.C}-${dir}${rack?.best ? '-pair' : ''}.${kind}`
+          : `ring-${names.C}-${dir}-${sys.N}x${sys.h ? Math.abs(sys.h) : 0}${partner?.mate ? '-' + partner.kind : partner?.best ? '-pair' : ''}.${kind}`;
     saveText(filename, data);
   });
 // The small file with only the drawing and its settings, see design.js.
