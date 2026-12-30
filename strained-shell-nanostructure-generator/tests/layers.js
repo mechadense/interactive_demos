@@ -194,11 +194,14 @@ run(async check => {
       await page.click('#finite');
       for (const id of ['exTurns', 'exStarts']) await set(id, 0);
       await set('exSlices', 84);
-      const screw = await ready();
+      // The filling rule keeps the clashes on the free flanks at both ends, because the turn that would share the empty sites is missing there.
+      const screw = await ready(),
+        kept = await page.evaluate(() => [sys.swapped, sys.filled, sys.clashing]);
+      check('the filling rule replaces nothing at the ends', kept[0] === 0 && kept[1] > 0 && kept[2] > 0 && /no empty/.test(screw), kept);
       const [N, length] = await page.evaluate(() => [sys?.N, tiers.list[0].length]);
       check(
         `screw with ${z} start${z > 1 ? 's' : ''} and real ends`,
-        N === z && length === 84 && /ends included/.test(screw) && !/clashes stay|Not fully/.test(screw),
+        N === z && length === 84 && /ends included/.test(screw) && !/Not fully/.test(screw),
         screw
       );
       // The uncoiled version of a long screw takes minutes, so that only its start is checked.

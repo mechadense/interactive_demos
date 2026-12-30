@@ -182,6 +182,8 @@ const weakNote = () =>
   sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${said('N')} and ${said('O')} atoms.` : '';
 // Only the crystal's own atom becomes N or O. Other painted atoms keep their H.
 function whyStuck() {
+  if ($('patch').value === 'fill')
+    return `These H share no empty ${said('C')} site, so there is no place to fill. The rule "clashing H" would replace the ${said('C')} below them.`;
   const painted = [...new Set([...sys.stuck].map(i => sys.atoms[i].role).filter(e => !'CNO'.includes(e)))];
   return painted.length
     ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`

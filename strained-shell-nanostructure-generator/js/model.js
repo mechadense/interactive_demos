@@ -745,12 +745,14 @@ const Model = (() => {
     }
     if (o.patch === 'none') return finish(sys);
 
-    // Fill mode: a missing carbon site shared by two or three rod atoms gets one O or N.
+    // Fill mode: an empty carbon site shared by two or three H gets one O or N instead. The atoms of the rod itself stay as they are.
     let left = open;
-    if (o.patch === 'fill' && !two) {
+    if (o.patch === 'fill') {
       const sites = new Map();
       for (const w of open) {
-        const key = w.q.join();
+        // With several lattices the site must belong to the lattice of the atom it is bonded to. The others are kept apart by their own name.
+        const own = layer(rod[w.i], vec),
+          key = two && layer(w.n, vec) !== own ? 'none' + sites.size : nameOf(own) + '/' + w.q.join();
         (sites.get(key) || sites.set(key, []).get(key)).push(w);
       }
       left = [];
@@ -759,9 +761,16 @@ const Model = (() => {
           left.push(...list);
           continue;
         }
-        const a = { el: o.skeleton ? 'C' : list.length === 2 ? 'O' : 'N', p: list[0].q, ...local(list[0].q) };
+        const { q, i } = list[0],
+          own = layer(rod[i], vec);
+        if (two) q.own = own;
+        const a = { el: o.skeleton ? 'C' : list.length === 2 ? 'O' : 'N', own: inFirst('C', own), p: q, ...set(q) };
         a.x -= cx;
         a.y -= cy;
+        if (two && meets(i, mapPoint(sys, a, 1), 2.4, -1)) {
+          left.push(...list); // too close to the other lattice
+          continue;
+        }
         const j = atoms.push(a) - 1;
         sys.filled++;
         for (const w of list) bonds.push({ i: w.i, j, id: w.id });
@@ -788,6 +797,11 @@ const Model = (() => {
     // An H can also point straight into an atom of the lattice across a line.
     if (two) for (const h of hs) if (meets(h.i, h.pos, o.clash + 0.2, h.i)) pairs.push([h.i, h.i]);
     sys.clashes = pairs.length;
+    // Fill mode never touches an atom of the rod, so H that share no site stay, even if they clash.
+    if (o.patch === 'fill' && pairs.length) {
+      sys.clashing = pairs.length;
+      sys.stuck = new Set(pairs.flat());
+    }
     // Swap: turn as few carbons as possible (greedy) into N or O and drop their hydrogens.
     const swap = new Set(),
       twin = two || block ? null : mirror(rod, o.out, vec),
@@ -796,7 +810,7 @@ const Model = (() => {
       beside[b.i].push(b.j);
       beside[b.j].push(b.i);
     }
-    if (o.patch !== 'h')
+    if (o.patch === 'swap')
       for (let rest = pairs; rest.length;) {
         // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak. Only when nothing else helps, and if wanted (weak), one such bond is accepted.
         const n = new Map(),
@@ -906,7 +920,7 @@ const Model = (() => {
         back = gone;
         best = new Map([...what].map(([k, v]) => [k, v.el]));
       }
-      if (!s?.clashing) break;
+      if (!s?.clashing || o.patch !== 'swap') break;
       const asDrawn = a => [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(what.get(keyOf(a.p))?.el);
       const block = new Set();
       for (const b of s.bonds)
@@ -921,7 +935,7 @@ const Model = (() => {
       for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
     }
-    if (sys?.clashing && o.weak) {
+    if (sys?.clashing && o.weak && o.patch === 'swap') {
       for (const [k, el] of best) what.get(k).el = el;
       sys = attempt(true);
     }

@@ -13,6 +13,7 @@ They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev)
 | `node tests/crystals.js` | Lattices of different crystals in one gear |
 | `node tests/gallery.js` | Every example has a picture in the gallery, and a click loads it. Own drawings: keep, name, delete, download all, upload |
 | `node tests/files.js` | Every example goes into the small file format and back without loss, also with changed length, ends and second part. `0 3`, `1 3` and `2 3` run one third each. |
+| `node tests/filling.js` | The filling rule of the surface passivation adds atoms at empty sites and never replaces one of the drawing. |
 | `node tests/page.js` | Phone width, diagrams of the analyses, films of a break, saved drawings and pictures |
 
 `md-test.js` is the molecular dynamics run behind the table under "Survival times". It needs Node.js only.
