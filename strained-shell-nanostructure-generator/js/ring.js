@@ -150,6 +150,7 @@ function build() {
   clearTimeout(probe);
   if (sys && !steps && !stack)
     probe = setTimeout(() => {
+      if (!sys || sys !== profile) return; // another drawing came in between
       share = M.stretchShare(plan, sys);
       info('relaxed', scenes.relaxed.m, rel);
       warn();
@@ -170,9 +171,10 @@ function build() {
         }
       : null;
   if (makeFlat && !$('flatFig').hidden) makeFlat();
+  const howBig = stack && sys ? stackSize() : '';
   noteNow = () =>
     stack && (stack.why || sys || profile)
-      ? stack.why || (sys ? stackNote() : 'At this length the part does not hold together all the way around the axis. Make it longer.')
+      ? stack.why || (sys ? stackNote(howBig) : 'At this length the part does not hold together all the way around the axis. Make it longer.')
       : !list.length
         ? sites.size
           ? 'The stripe is empty. Draw in it or move it.'

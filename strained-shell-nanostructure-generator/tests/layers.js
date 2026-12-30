@@ -194,7 +194,10 @@ run(async check => {
       await page.click('#finite');
       for (const id of ['exTurns', 'exStarts']) await set(id, 0);
       await set('exSlices', 84);
-      const screw = await ready();
+      // On the free flanks at both ends the turn that would share the empty sites is missing. O between neighbouring sites removes the clashes there.
+      const screw = await ready(),
+        kept = await page.evaluate(() => [sys.swapped, sys.filled, sys.clashing]);
+      check('the filling rule replaces nothing at the ends', kept[0] === 0 && kept[1] > 0 && !kept[2], kept);
       const [N, length] = await page.evaluate(() => [sys?.N, tiers.list[0].length]);
       check(
         `screw with ${z} start${z > 1 ? 's' : ''} and real ends`,

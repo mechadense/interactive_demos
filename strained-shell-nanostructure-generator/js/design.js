@@ -1,7 +1,7 @@
 /* The small file format for a drawing with its settings. Everything on the page can be computed again from it, so it holds no relaxed positions.
-   JSON, a few kilobytes. Unknown entries are ignored, so later versions can add some.
+   JSON, a few kilobytes. Unknown entries are ignored, so later versions can add some. A file with less is filled up with the usual settings.
 
-     format   "strained-ring", version 1
+     format   "strained-ring", version 2
      crystal  C, Si or Ge                 rod      direction along the rod: 110, 100 or 111
      out      crystal direction that points away from the ring axis
      ring     "rod": one rod closing on itself, "sheet": stripes side by side, "steps": gear with two or more lattices
@@ -11,20 +11,25 @@
      surface, clash, single   how the surface is closed: rule, distance in Å below which H atoms clash, atoms with one bond kept
      weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash, N that loses a neighbour at a cut becomes O
      inward                   teeth point to the axis
-     lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line. One number if all are equal
+     lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line
      lines    { in, out }: heights of the transition lines inward and outward from the first lattice, in quarters of the cell times the length of `out`
      crystals { in, out }: C, Si or Ge for the lattice beyond each line, if they differ from the first one. Its atoms are written in the letters of its own crystal
      behind   { lattice: atoms }: what the lines hide of each lattice's own sketch. 0 is the first lattice, 1, 2 … lie further out, -1, -2 … further in
-              Older files have lattices, side, border instead: how many, where the second one is, height of the first line
+     length   without layers: { turns, starts, slices }, added up
      layers   more than one drawing along the rod: [{ length in repeats, atoms, lines, lost, crystals, behind }], cuts: one more than layers, true where the change or end is a flat plane,
               layer: the one that was open. `atoms` is then a copy of that one
+     relax    with layers: "finite", the whole length of a tooth, or "slice", only one crystal slice of the open layer
+     closed, flat   cut ends closed with H (and N or O), ends cut flat through the teeth
+     second   second part next to the ring, if there is one: { part: parallel, crossed, nut or worm, teeth of the wheel on a worm, gap: extra distance in Å, cut: nut cut open }
+     rack     second rack on the uncoiled version, if there is one: { part: crossed or parallel, gap }
      atoms    drawn atoms by element. Three whole numbers for each, in quarters of the cubic cell, one atom for each column along the rod
 
-   A pair holds two of them as A and B, plus mirror for part B. */
+   A pair holds two of them as A and B, plus mirror for part B, and gap: the extra distance in Å. */
 const Design = (() => {
   const M = typeof Model === 'undefined' ? require('./model.js') : Model,
     FORMAT = 'strained-ring',
     whole = v => Number.isInteger(v) && Math.abs(v) < 1e4,
+    LENGTH = ['turns', 'starts', 'slices'],
     RINGS = ['rod', 'sheet', 'steps'];
   const write = sites => {
     const atoms = {};
@@ -45,20 +50,12 @@ const Design = (() => {
               .filter(([i]) => whole(+i) && Math.abs(i) < 8)
               .map(([i, a]) => [i, atomsOf(a)])
           )
-        : null,
-    oldLines = (side, border, count = 2) => {
-      if (!Number.isFinite(border)) return null;
-      const at = side === 'out' ? 'out' : 'in',
-        l = { in: [], out: [], want: { in: 0, out: 0 } };
-      l[at] = [border];
-      l.want[at] = whole(+count) ? Math.min(7, Math.max(1, count - 1)) : 1;
-      return l;
-    };
+        : null;
   function linesFrom(o) {
-    if (!o.lines) return oldLines(o.side, o.border, o.lattices);
+    if (!o.lines) return null;
     const l = { in: [].concat(o.lines.in || []), out: [].concat(o.lines.out || []) };
     if (![...l.in, ...l.out].every(Number.isFinite) || l.in.length + l.out.length > 7) throw new Error('bad lines');
-    const lost = side => l[side].map((_, k) => Math.min(9, Math.max(-12, Math.round((o.lost?.[side] ? o.lost[side][k] : o.lost) ?? 1))));
+    const lost = side => l[side].map((_, k) => Math.min(9, Math.max(-12, Math.round(o.lost?.[side]?.[k] ?? 1))));
     const mats = side => l[side].map((_, k) => (M.MATERIALS[o.crystals?.[side]?.[k]] ? o.crystals[side][k] : undefined));
     return {
       ...l,
@@ -90,7 +87,20 @@ const Design = (() => {
     return sites;
   }
   // d: a drawing as the page keeps it, with crystal, rod direction and surface rule next to it.
-  function pack({ mat, dir, inner = false, design: d, clash = 2, single = false, weak = true, trim = true }) {
+  function pack({
+    mat,
+    dir,
+    inner = false,
+    design: d,
+    clash = 2,
+    single = false,
+    weak = true,
+    trim = true,
+    closed = true,
+    flat = false,
+    second,
+    rack
+  }) {
     return {
       crystal: mat,
       rod: dir,
@@ -106,11 +116,17 @@ const Design = (() => {
       weak: !!weak,
       trim: !!trim,
       inward: !!inner,
+      closed: !!closed,
+      flat: !!flat,
+      ...(d.extrude && !d.tiers && d.wrap !== 'rod' ? { length: d.extrude } : {}),
+      ...(second ? { second } : {}),
+      ...(rack ? { rack } : {}),
       ...(d.wrap === 'steps' ? { ...linesTo(d.lines, mat), behind: (d.lines && writeRest(d.hidden)) || undefined } : {}),
       atoms: write(d.sites),
       ...(d.tiers
         ? {
             layer: d.tiers.at,
+            relax: d.tiers.solo ? 'slice' : 'finite',
             cuts: d.tiers.cuts,
             layers: d.tiers.list.map(t => ({
               length: t.length,
@@ -121,6 +137,8 @@ const Design = (() => {
         : {})
     };
   }
+  const partOf = (o, known) =>
+    known.includes(o?.part) ? { part: o.part, teeth: whole(o.teeth) ? o.teeth : 0, gap: +o.gap || 0, cut: !!o.cut } : null;
   function unpack(o) {
     const dirs = M.DIRS[o?.rod],
       outward = dirs ? dirs.out.findIndex(v => v.join() === [].concat(o.out).join()) : -1;
@@ -136,12 +154,13 @@ const Design = (() => {
       list = Array.isArray(o.layers) && o.layers.length > 0 && o.ring !== 'rod' ? o.layers : null,
       tiers = list && {
         at: list[o.layer] ? o.layer : 0,
+        solo: o.relax === 'slice',
         behind: -1,
         cuts: [...list, 0].map((_, i) => !!o.cuts?.[i]),
         list: list.map(t => ({
           length: whole(t.length) ? Math.max(1, t.length) : 1,
           sites: atomsOf(t.atoms),
-          lines: o.ring === 'steps' && t.lines ? linesFrom(t) : undefined, // files from before have one set of lines for all layers
+          lines: o.ring === 'steps' ? linesFrom(t) : undefined,
           hidden: restOf(t.behind),
           past: [],
           future: []
@@ -157,6 +176,10 @@ const Design = (() => {
       teeth: Math.abs(o.starts),
       inner: !!o.inward,
       mirror: !!o.mirror,
+      closed: o.closed !== false,
+      flat: !!o.flat,
+      second: partOf(o.second, ['parallel', 'crossed', 'nut', 'worm']),
+      rack: partOf(o.rack, ['crossed', 'parallel']),
       design: {
         sites,
         inward: !!o.inward,
@@ -172,17 +195,49 @@ const Design = (() => {
         width: String(o.width),
         starts: String(o.starts),
         patch: String(o.surface || 'swap'),
-        ...(o.ring === 'steps' ? { lost: String(whole(o.lost) ? o.lost : 1) } : {})
+        extrude: !list && o.length ? Object.fromEntries(LENGTH.map(k => [k, whole(o.length[k]) ? o.length[k] : 0])) : null
       }
     };
   }
-  const text = o => JSON.stringify({ format: FORMAT, version: 1, ...o }, null, 1) + '\n';
+  const text = o => JSON.stringify({ format: FORMAT, version: 2, ...o }, null, 1) + '\n';
   // Gives { one } or { A, B }. Throws if the text is something else.
   function read(t) {
     const o = JSON.parse(t);
     if (o.format !== FORMAT || !(o.version >= 1)) throw new Error('another format');
-    return o.A && o.B ? { A: unpack(o.A), B: unpack(o.B) } : { one: unpack(o) };
+    return o.A && o.B ? { A: unpack(o.A), B: unpack(o.B), gap: Math.min(3, Math.max(0, +o.gap || 0)) } : { one: unpack(o) };
   }
-  return { write: d => text(pack(d)), writePair: (a, b) => text({ A: pack(a), B: { ...pack(b), mirror: !!b.mirror } }), read, oldLines };
+  /* Many drawings in one file: { format: "strained-ring-collection", version, drawings: [{ name, picture, drawing }] }. drawing is what a single file holds.
+     A file with one drawing or a pair counts too. Entries that cannot be read are left out and counted. */
+  const COLLECTION = FORMAT + '-collection';
+  function readMany(t) {
+    const o = JSON.parse(t),
+      list = o.format === COLLECTION ? [].concat(o.drawings || []) : o.A && o.B ? [{ drawing: o.A }, { drawing: o.B }] : [{ drawing: o }];
+    if (o.format !== COLLECTION && o.format !== FORMAT) throw new Error('another format');
+    const good = list.filter(e => {
+      try {
+        return unpack(e.drawing);
+      } catch {
+        return false;
+      }
+    });
+    return {
+      bad: list.length - good.length,
+      list: good.map(({ name, picture, drawing }) => ({
+        name: String(name || '').slice(0, 80),
+        picture: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(picture) ? picture : '',
+        drawing
+      }))
+    };
+  }
+  const writeMany = list => JSON.stringify({ format: COLLECTION, version: 2, drawings: list }, null, 1) + '\n';
+  return {
+    pack,
+    unpack,
+    readMany,
+    writeMany,
+    write: d => text(pack(d)),
+    writePair: (a, b, gap = 0) => text({ gap, A: pack(a), B: { ...pack(b), mirror: !!b.mirror } }),
+    read
+  };
 })();
 if (typeof module !== 'undefined') module.exports = Design;

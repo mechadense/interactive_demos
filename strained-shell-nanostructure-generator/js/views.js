@@ -1,6 +1,8 @@
 'use strict';
 // Texts below the pictures, camera, 3D pictures and colour scales.
 // How much the straight version changes its size: along the rod, and across it from stripe to stripe.
+// On everything that shows lifetimes in large, because pictures of it may be passed on without the red warning.
+const WRONG = ' (values mostly wrong ATM)';
 function infoFlat(m) {
   const { S, X, E, done } = straight,
     at = M.copies(S, X, 1).at,
@@ -43,7 +45,7 @@ function info(name, m, rel) {
     $('badge').style.background = css(c);
     $('badge').style.color = dark ? '#fff' : '#10131a';
     $('badge').textContent =
-      `Worst bond${T ? ` at ${T} K` : ''}: ${open ? 'still computing …' : T ? lifetime(best) : best === -Infinity ? 'breaks' : 'holds'}${lone && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
+      `Worst bond${T ? ` at ${T} K` : ''}: ${open ? 'still computing …' : T ? lifetime(best) + WRONG : best === -Infinity ? 'breaks' : 'holds'}${lone && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
   }
   const H = b => sys.atoms[b.i].el === 'H' || sys.atoms[b.j].el === 'H',
     count = e => sys.atoms.filter(a => a.el === e).length,
@@ -377,6 +379,7 @@ function legend() {
     M.material(mat);
   }
 }
+const wrong = narrow => (narrow ? '. Values mostly wrong ATM' : WRONG); // a sentence of its own gets a line of its own
 // Atom pulled out: the whole range of energies, and below it the narrow part where the lifetime matters, magnified.
 function pullBar(T, narrow) {
   const all = !paired && pulled.of === sys ? pulled.list.filter(E => E !== null) : [],
@@ -384,11 +387,11 @@ function pullBar(T, narrow) {
     low = paired
       ? '. Only for the ring on the Rings page'
       : all.length
-        ? `. Lowest here: ${least.toFixed(1)} eV${T ? ', ' + lifetime(outLife(least)) : ''}`
+        ? `. Lowest here: ${least.toFixed(1)} eV${T && !narrow ? ', ' + lifetime(outLife(least)) : ''}`
         : '';
   const title =
       (narrow ? 'Atom pulled out' : 'Atom pulled out (analysis 3): energy, and the lifetime that follows from it') +
-      (T ? ` at ${T} K` : '') +
+      (T ? ` at ${T} K${wrong(narrow)}` : '') +
       low,
     energy = l => (l + M.attempts(T)) * M.KB * T * Math.LN10,
     whole = [10, 8, 6, 4, 2, 0].map(E => [-E, E + ' eV']);
@@ -450,8 +453,8 @@ function stretchBar(T, narrow) {
     `${names.C}–${names.C} stretch` +
       (T
         ? narrow
-          ? `, constant pull, ${T} K`
-          : `, with the lifetime of a single bond under a constant pull at ${T} K (analysis 1)`
+          ? `, constant pull, ${T} K${wrong(true)}`
+          : `, with the lifetime of a single bond under a constant pull at ${T} K (analysis 1)${WRONG}`
         : ', no heat at 0 K')
   );
 }
@@ -478,8 +481,8 @@ function barrierBar(T, narrow) {
     ],
     [[left, perc(NEG)], [zero, '0 %'], ...TIMES.map(([l]) => [-l, energy(l).toFixed(2) + ' eV'])],
     narrow
-      ? `Single bond with push-back, ${T} K`
-      : `Single bond with push-back at ${T} K (analysis 2). Left: pushed bonds, by stretch. Middle: pulled bonds, by energy barrier and lifetime`,
+      ? `Single bond with push-back, ${T} K${wrong(true)}`
+      : `Single bond with push-back at ${T} K (analysis 2)${WRONG}. Left: pushed bonds, by stretch. Middle: pulled bonds, by energy barrier and lifetime`,
     [
       [zero, lo],
       [hi, hi + space]

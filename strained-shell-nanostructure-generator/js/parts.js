@@ -182,7 +182,7 @@ function showExample(key) {
   $('whatRow').scrollIntoView();
 }
 // Shows a part in the generator.
-function openPart({ dir: d, key, design, mat: crystal, teeth, inner }, shape = null) {
+function openPart({ dir: d, key, design, mat: crystal, teeth, inner, second = null, rack = null }, shape = null) {
   if (shape) what = shape;
   if (crystal !== mat) setMaterial(crystal);
   if (d !== dir) go(d);
@@ -202,7 +202,21 @@ function openPart({ dir: d, key, design, mat: crystal, teeth, inner }, shape = n
     wanted = { ...wanted, [lastWrap]: Math.round(((wanted[lastWrap] || 0) * teeth) / old) };
     $('starts').value = Math.sign(+$('starts').value) * teeth;
   }
-  $('pair').value = '';
+  $('pair').value = second?.part || '';
+  $('rack').value = rack?.part || '';
+  $('gap').value = second?.gap || 0;
+  $('rackGap').value = rack?.gap || 0;
+  if (second) {
+    aim = true;
+    if (second.part === 'nut') $('cut').checked = second.cut;
+    if (second.teeth) $('teeth').value = second.teeth;
+    $('tOut').textContent = $('teeth').value;
+  }
+  if (rack) {
+    if (what === 'ring') what = 'flat';
+    bench.aim = true;
+    bench.along = rack.part === 'parallel';
+  }
   update();
   legend();
 }

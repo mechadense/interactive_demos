@@ -745,12 +745,14 @@ const Model = (() => {
     }
     if (o.patch === 'none') return finish(sys);
 
-    // Fill mode: a missing carbon site shared by two or three rod atoms gets one O or N.
+    // Fill mode: an empty carbon site shared by two or three H gets one O or N instead. The atoms of the rod itself stay as they are.
     let left = open;
-    if (o.patch === 'fill' && !two) {
+    if (o.patch === 'fill') {
       const sites = new Map();
       for (const w of open) {
-        const key = w.q.join();
+        // With several lattices the site must belong to the lattice of the atom it is bonded to. The others are kept apart by their own name.
+        const own = layer(rod[w.i], vec),
+          key = two && layer(w.n, vec) !== own ? 'none' + sites.size : nameOf(own) + '/' + w.q.join();
         (sites.get(key) || sites.set(key, []).get(key)).push(w);
       }
       left = [];
@@ -759,9 +761,16 @@ const Model = (() => {
           left.push(...list);
           continue;
         }
-        const a = { el: o.skeleton ? 'C' : list.length === 2 ? 'O' : 'N', p: list[0].q, ...local(list[0].q) };
+        const { q, i } = list[0],
+          own = layer(rod[i], vec);
+        if (two) q.own = own;
+        const a = { el: o.skeleton ? 'C' : list.length === 2 ? 'O' : 'N', own: inFirst('C', own), p: q, ...set(q) };
         a.x -= cx;
         a.y -= cy;
+        if (two && meets(i, mapPoint(sys, a, 1), 2.4, -1)) {
+          left.push(...list); // too close to the other lattice
+          continue;
+        }
         const j = atoms.push(a) - 1;
         sys.filled++;
         for (const w of list) bonds.push({ i: w.i, j, id: w.id });
@@ -769,14 +778,15 @@ const Model = (() => {
     }
     if (o.skeleton) return finish(sys);
     // Hydrogen on every remaining open bond, placed after bending so that C-H keeps its length.
-    const hs = left.map(w => {
+    let hs = left.map(w => {
       const site = set(w.n);
       site.x -= cx;
       site.y -= cy;
       const c = mapPoint(sys, atoms[w.i], 1),
         t = mapPoint(sys, site, 1);
-      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, layer(rod[w.i], vec)), 'H')].r) };
+      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, layer(rod[w.i], vec)), 'H')].r), site: w };
     });
+    if (o.patch === 'fill') hs = bridge(sys, hs, o.clash);
     const pairs = [];
     sys.still ||= motion(sys);
     for (const [m, n, id] of closePairs(
@@ -788,6 +798,11 @@ const Model = (() => {
     // An H can also point straight into an atom of the lattice across a line.
     if (two) for (const h of hs) if (meets(h.i, h.pos, o.clash + 0.2, h.i)) pairs.push([h.i, h.i]);
     sys.clashes = pairs.length;
+    // Fill mode never touches an atom of the rod. What is left here had no partner to be bridged with.
+    if (o.patch === 'fill' && pairs.length) {
+      sys.clashing = pairs.length;
+      sys.stuck = new Set(pairs.flat());
+    }
     // Swap: turn as few carbons as possible (greedy) into N or O and drop their hydrogens.
     const swap = new Set(),
       twin = two || block ? null : mirror(rod, o.out, vec),
@@ -796,7 +811,7 @@ const Model = (() => {
       beside[b.i].push(b.j);
       beside[b.j].push(b.i);
     }
-    if (o.patch !== 'h')
+    if (o.patch === 'swap')
       for (let rest = pairs; rest.length;) {
         // Two replacements never sit next to each other, because O-O, N-O and N-N bonds are weak. Only when nothing else helps, and if wanted (weak), one such bond is accepted.
         const n = new Map(),
@@ -825,13 +840,100 @@ const Model = (() => {
       }
     for (const i of swap) atoms[i].el = hs.filter(h => h.i === i).length > 1 ? 'O' : 'N';
     sys.swapped = swap.size;
-    sys.weak = bonds.filter(b => (swap.has(b.i) && patchy(atoms[b.j].el)) || (swap.has(b.j) && patchy(atoms[b.i].el))).length;
+    const added = i => swap.has(i) || (i >= rod.length && patchy(atoms[i].el));
+    sys.weak = bonds.filter(b => (added(b.i) && patchy(atoms[b.j].el)) || (added(b.j) && patchy(atoms[b.i].el))).length;
     for (const h of hs)
       if (!swap.has(h.i)) {
         const j = atoms.push({ el: 'H', pos: h.pos }) - 1;
         bonds.push({ i: h.i, j, id: HERE });
       }
     return finish(sys);
+  }
+
+  /* Two H can clash although they point at two different empty sites. These sites are neighbours, and the clash lies between them. One O there, bonded to both parents, takes the place
+     of both H. Three H that all clash with each other get one N. H are paired until no two clashing H are left without a bridge. Returns the H that stay. */
+  function bridge(sys, hs, reach) {
+    const { atoms, bonds } = sys,
+      near = hs.map(() => []),
+      gone = new Set(),
+      step = (a, b) => a + b - HERE, // one step after the other
+      tied = new Set(bonds.flatMap(b => [[b.i, b.j, b.id].join(), [b.j, b.i, back(b.id)].join()]));
+    sys.still ||= motion(sys);
+    for (const [m, n, id] of closePairs(
+      sys,
+      hs.map(h => h.pos),
+      reach
+    )) {
+      // Not for one H and its own copy, two H of one atom, or parents that are bonded to each other.
+      if (m === n || (hs[m].i === hs[n].i && id === HERE) || tied.has([hs[m].i, hs[n].i, id].join())) continue;
+      const far = len(add(place(sys, hs[n].pos, id), hs[m].pos, -1));
+      near[m].push({ n, id, far });
+      near[n].push({ n: m, id: back(id), far });
+    }
+    const free = m => near[m].filter(v => !gone.has(v.n)),
+      // list: [H, its copy], the first one in its own place
+      put = list => {
+        const spots = list.map(([m, id]) => place(sys, hs[m].pos, id)),
+          { q, id: home } = hs[list[0][0]].site,
+          mid = mul(
+            spots.reduce((a, b) => add(a, b)),
+            1 / spots.length
+          ),
+          [x, y, z] = place(sys, mid, back(home)),
+          side = atoms[hs[list[0][0]].i].s / sys.R0,
+          turn = Math.atan2(y, x),
+          t = turn + 2 * Math.PI * Math.round((side - turn) / (2 * Math.PI));
+        const j =
+          atoms.push({
+            el: list.length === 2 ? 'O' : 'N',
+            own: atoms[hs[list[0][0]].i].own,
+            p: q,
+            x: Math.hypot(x, y) - sys.R0 - sys.dR,
+            s: t * sys.R0,
+            y: z
+          }) - 1;
+        sys.filled++;
+        sys.bridged = (sys.bridged || 0) + 1;
+        for (const [m, id] of list) {
+          bonds.push({ i: hs[m].i, j, id: step(home, back(id)) });
+          gone.add(m);
+        }
+      };
+    hs.forEach((h, m) => {
+      if (gone.has(m)) return;
+      for (const a of free(m))
+        for (const b of free(m)) {
+          if (b.n <= a.n || gone.has(m)) continue;
+          const parents = new Set([h.i, hs[a.n].i, hs[b.n].i]);
+          if (parents.size === 3 && free(a.n).some(v => v.n === b.n && step(a.id, v.id) === b.id))
+            put([
+              [m, HERE],
+              [a.n, a.id],
+              [b.n, b.id]
+            ]);
+        }
+    });
+    // Those with the fewest possible partners come first, so that few H are left next to a new O. Then the closest pair.
+    for (;;) {
+      let best = null;
+      hs.forEach((_, m) => {
+        if (gone.has(m)) return;
+        for (const v of free(m)) {
+          if (v.n < m) continue;
+          const weak = [m, v.n].some(k => patchy(atoms[hs[k].i].el)) ? 1 : 0,
+            few = Math.min(free(m).length, free(v.n).length),
+            order = [weak, few, v.far];
+          const d = best && order.map((x, i) => x - best.order[i]).find(x => Math.abs(x) > 1e-6);
+          if (!best || d < 0) best = { m, v, order };
+        }
+      });
+      if (!best) break;
+      put([
+        [best.m, HERE],
+        [best.v.n, best.v.id]
+      ]);
+    }
+    return hs.filter((_, m) => !gone.has(m));
   }
 
   /* A part made of several drawings, stacked end to end along the rod, with real ends. o: as for makeSystem, and
@@ -906,7 +1008,7 @@ const Model = (() => {
         back = gone;
         best = new Map([...what].map(([k, v]) => [k, v.el]));
       }
-      if (!s?.clashing) break;
+      if (!s?.clashing || o.patch !== 'swap') break;
       const asDrawn = a => [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(what.get(keyOf(a.p))?.el);
       const block = new Set();
       for (const b of s.bonds)
@@ -921,7 +1023,7 @@ const Model = (() => {
       for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
     }
-    if (sys?.clashing && o.weak) {
+    if (sys?.clashing && o.weak && o.patch === 'swap') {
       for (const [k, el] of best) what.get(k).el = el;
       sys = attempt(true);
     }

@@ -3,6 +3,14 @@
 const layer = p => ((Math.round((p[0] + p[1] + p[2] - 3 * M.sublattice(p)) / 4) % 3) + 3) % 3; // 0, 1, 2 = A, B, C
 // What a drawn atom really is, as a letter of the first lattice. The drawing of each lattice uses the letters of its own crystal, so its C, N and O fit in every crystal.
 const realEl = v => v && M.inFirst(v.el, part?.vec ? M.layer(v.p, part.vec) : null);
+// How near a place is to the viewer within one crystal slice: 0 = nearest. ⟨1 1 0⟩ has two heights, ⟨1 0 0⟩ four.
+const depthOf = p => {
+  const long = dot(M.AXIS, M.AXIS),
+    steps = dir === '100' ? 4 : 2,
+    up = (((dot(p, M.AXIS) % long) + long) % long) / long;
+  return steps - 1 - (Math.round(up * steps) % steps);
+};
+const EMPTY = { 110: [0.24, 0.14], 100: [0.26, 0.21, 0.16, 0.11], 111: [0.28, 0.2, 0.12] }; // sizes of the grey dots
 let sketchQueued = false;
 const TINY = 1.8, // pixels per Å of diamond below which the empty grid is left out
   FARTHEST = 260; // of the grid, in Å of diamond
@@ -186,7 +194,7 @@ function sketchTo(id, repeats) {
       const path = new Path2D();
       for (const [p, [x, y], { here }] of dots[0])
         if (!!here === inner) {
-          const r = 0.2 * dotted;
+          const r = EMPTY[dir][depthOf(p)] * dotted;
           path.moveTo(x + r, y);
           path.arc(x, y, r, 0, 7);
         }
@@ -206,7 +214,7 @@ function sketchTo(id, repeats) {
     g.arc(
       x,
       y,
-      (ring || lone ? [0.38, 0.33, 0.28][l] : dir === '111' ? [0.28, 0.2, 0.12][l] : 0.2) * dotted,
+      (ring || lone ? [0.38, 0.33, 0.28][l] : EMPTY[dir][dir === '111' ? l : depthOf(p)]) * dotted,
       halves ? Math.PI * (upper ? -0.5 : 0.5) : 0,
       halves ? Math.PI * (upper ? 0.5 : 1.5) : 7
     );

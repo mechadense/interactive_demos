@@ -719,18 +719,13 @@ const pack = () => ({
 });
 const unpack = d => {
   ({ sites, past, future, outward, start, wanted, tiers = null, hidden = null, extrude = null } = d);
-  lines = d.lines?.want ? copyLines(d.lines) : Design.oldLines(d.side, d.border, d.stack);
+  lines = d.lines?.want ? copyLines(d.lines) : null;
   if (tiers) tiers = packTiers();
   $('width').min = 1;
   $('width').max = Math.max(24, d.width || 0);
   $('starts').min = -60;
   $('starts').max = 60;
   for (const i of DESK) if (d[i] !== undefined) $(i).value = d[i];
-  if (lines && !lines.lost?.in.length && !lines.lost?.out.length)
-    lines.lost = {
-      in: lines.in.concat(Array(lines.want.in).fill(0)).map(() => +d.lost || 1),
-      out: lines.out.concat(Array(lines.want.out).fill(0)).map(() => +d.lost || 1)
-    };
   refit = true;
 };
 // Number of drawn neighbours of a site. Inside the stripe its repeats count too.
@@ -839,7 +834,7 @@ function showCrystals() {
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
   const t = {
     swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,
-    fill: `2 H or 3 H sharing an empty ${said('C')} site, ${said('O')} or ${said('N')} fills it`
+    fill: `clashing H, ${said('O')} or ${said('N')} fills the empty site there`
   };
   for (const o of $('patch').options) if (t[o.value] && o.textContent !== t[o.value]) o.textContent = t[o.value];
 }
@@ -859,7 +854,7 @@ function relabel() {
         ? ['A', 'B', 'C']
             .map((t, i) => dot(`background:#7b8492;width:${[15, 11, 7][i]}px;height:${[15, 11, 7][i]}px`, 'layer ' + t))
             .join('')
-        : '';
+        : `<span>${EMPTY[dir].map(v => `<i style="background:#cbd0d6;width:${Math.round(v * 54)}px;height:${Math.round(v * 54)}px"></i>`).join('')}grey dots: large = near to you, small = far, within one crystal slice</span>`;
   $('key').innerHTML =
     [...new Set(M.OUT.map(family))].map(f => dot(`background:${FAMILY[f]};border-radius:2px`, `${miller(f)} outward`)).join('') +
     dot('background:radial-gradient(#fff 28%,#7b8492 32%)', 'placed to avoid H overlap') +

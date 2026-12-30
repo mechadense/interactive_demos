@@ -182,13 +182,20 @@ const weakNote = () =>
   sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${said('N')} and ${said('O')} atoms.` : '';
 // Only the crystal's own atom becomes N or O. Other painted atoms keep their H.
 function whyStuck() {
+  if ($('patch').value === 'fill')
+    return `They point at an atom of another lattice, or their parents are bonded to each other. No ${said('O')} or ${said('N')} fits in between.`;
   const painted = [...new Set([...sys.stuck].map(i => sys.atoms[i].role).filter(e => !'CNO'.includes(e)))];
   return painted.length
     ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`
     : `The ${said('C')} atoms there already have ${said('N')} or ${said('O')} next to them.`;
 }
-const stackNote = () =>
-  `${sys.atoms.length} atoms per tooth ${tiers.list.length > 1 ? `in ${drawnLayers().length} layer${drawnLayers().length > 1 ? 's' : ''}` : `in ${tiers.list[0].length} crystal slice${tiers.list[0].length > 1 ? 's' : ''}`}, ends included.` +
+// Taken down when a part is made, because the drawing may change while the part still relaxes.
+const stackSize = () => {
+  const n = tiers.list.length > 1 ? drawnLayers().length : tiers.list[0].length;
+  return `in ${n} ${tiers.list.length > 1 ? 'layer' : 'crystal slice'}${n > 1 ? 's' : ''}`;
+};
+const stackNote = size =>
+  `${sys.atoms.length} atoms per tooth ${size}, ends included.` +
   (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.${weakNote()}` : '') +
   (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms). ${whyStuck()}` : '') +
   (sys.touching?.size
