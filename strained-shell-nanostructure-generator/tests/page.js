@@ -59,6 +59,29 @@ const drawings = async check => {
   await browser.close();
 };
 
+// The rings before relaxing can be saved too, and they differ from the relaxed one.
+const unrelaxed = async check => {
+  const { browser, page, errors } = await open();
+  await page.click('#early');
+  const save = async from => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click(`${from} [data-file=xyz]`)]);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ring-')), 'atoms.xyz');
+    await download.saveAs(file);
+    return [download.suggestedFilename(), ...fs.readFileSync(file, 'utf8').split('\n')];
+  };
+  const relaxed = await save('#export');
+  for (const from of ['mapped', 'straight']) {
+    const file = await save(`[data-from=${from}]`);
+    check(
+      `export ${from}`,
+      file[0].startsWith(from + '-not-relaxed') && /NOT relaxed/.test(file[2]) && +file[1] === file.length - 4 && file[4] !== relaxed[4],
+      file.slice(0, 4).join(' | ')
+    );
+  }
+  check('no script errors, export', !errors.length, errors.join('\n'));
+  await browser.close();
+};
+
 const films = async check => {
   const { browser, page, errors } = await open('rings', { pictures: true });
   const picture = () => page.locator('#breaking .pair').screenshot();
@@ -91,5 +114,5 @@ const pictures = async check => {
 run(async check => {
   await Promise.all([analyses(check), drawings(check)]);
   await Promise.all([phone(check, 'rings'), phone(check, 'pairs')]);
-  await Promise.all([pictures(check), films(check)]);
+  await Promise.all([pictures(check), films(check), unrelaxed(check)]);
 });

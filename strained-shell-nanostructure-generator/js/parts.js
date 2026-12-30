@@ -94,7 +94,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
       $('starts').value = z;
     }
     const { list, vec, cleaned } = sort();
-    if (!cleaned.length || (!isSheet() && !EXAMPLES[d][key]?.[1].drawn) || cleaned.length > MOST) return null; // two lattices only fit with the teeth outward
+    if (!cleaned.length || (!isSheet() && !EXAMPLES[d][key]?.[1].drawn) || cleaned.length > atomLimit()) return null; // two lattices only fit with the teeth outward
     const S = M.makeSystem({
       rod: list,
       vec,
@@ -293,7 +293,23 @@ document.fonts?.ready.then(() => {
 });
 new MutationObserver(legend).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 // Hands the drawings over when a newer version of the page is loaded.
-const KEEP = ['gap', 'rackGap', 'pair', 'cut', 'teeth', 'rack', 'even', 'ends', 'single', 'weak', 'trim', 'clash', 'colour', 'temp'];
+const KEEP = [
+  'gap',
+  'rackGap',
+  'pair',
+  'cut',
+  'teeth',
+  'rack',
+  'even',
+  'ends',
+  'single',
+  'weak',
+  'trim',
+  'clash',
+  'limit',
+  'colour',
+  'temp'
+];
 window.claude?.hot?.snapshot?.(() => {
   stow();
   return {

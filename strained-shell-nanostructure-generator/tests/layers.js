@@ -1,4 +1,4 @@
-/* Layers along the extrusion: examples, lengths, order, straight cuts, saving. node tests/layers.js 1 or 2, without a number both. */
+/* Layers along the extrusion: examples, lengths, order, straight cuts, saving. node tests/layers.js 1, 2 or 3, without a number all. */
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -172,11 +172,62 @@ run(async check => {
     if (!(await page.$('#tiers table'))) await page.click('[data-add="1"]');
     const nested = await ready();
     check('two lattices with layers', /layers, ends/.test(nested) && !/NaN/.test(nested), deep + nested);
-    await page.evaluate(k => openExample(dir, k), 'thread');
+  }
+
+  if (wants(3)) {
+    // Screws with one or two starts have ends and layers like everything else.
+    await page.click('[data-cell="rod 100"]');
+    await page.evaluate(() => openExample(dir, 'thread'));
     await ready();
+    const set = (id, v) =>
+      page.evaluate(
+        ([i, x]) => {
+          $(i).value = x;
+          for (const e of ['input', 'change']) $(i).dispatchEvent(new Event(e, { bubbles: true }));
+        },
+        [id, v]
+      );
+    for (const z of [1, 2]) {
+      await page.click('#slice');
+      await set('starts', z);
+      await ready();
+      await page.click('#finite');
+      for (const id of ['exTurns', 'exStarts']) await set(id, 0);
+      await set('exSlices', 84);
+      const screw = await ready();
+      const [N, length] = await page.evaluate(() => [sys?.N, tiers.list[0].length]);
+      check(
+        `screw with ${z} start${z > 1 ? 's' : ''} and real ends`,
+        N === z && length === 84 && /ends included/.test(screw) && !/clashes stay|Not fully/.test(screw),
+        screw
+      );
+      // The uncoiled version of a long screw takes minutes, so that only its start is checked.
+      await page.click('[data-what=flat]');
+      await page.waitForFunction(() => /Relaxing the uncoiled/.test($('busy').textContent), null, { timeout: 20000 });
+      const before = await page.evaluate(() => straight.E);
+      await page.waitForTimeout(3000);
+      await page.click('#easeStop');
+      const after = await page.evaluate(() => straight.E);
+      check('its uncoiled version relaxes too', after > 0 && after < before && /Stopped/.test(await text('busy')), [before, after]);
+      await page.click('[data-what=ring]');
+    }
     await page.click('[data-add="1"]');
-    await ready();
-    check('screws say that they cannot have layers', /at least three starts/.test(await text('note')));
+    const two = await ready();
+    check('a second layer on a screw', /ends/.test(two) && !/NaN|at least/.test(two), two);
+    // The atom limit is the user's, nothing is shortened to meet it.
+    await set('limit', 500);
+    const over = await ready();
+    check('over the atom limit', /your limit is 500/.test(over) && /84 crystal slices/.test(over), over);
+    await set('limit', 20000);
+    await set('exSlices', 0);
+    await page.evaluate(() => setLength(200));
+    await page.waitForFunction(() => /Relaxing/.test($('busy').textContent), null, { timeout: 20000 });
+    await page.click('#easeStop');
+    const [stopped, bar, name] = await page.evaluate(() => [$('busy').textContent, $('easeBar').value, $('easeStop').textContent]);
+    check('stopping the relaxation', /Stopped/.test(stopped) && bar < 1 && name === 'Go on', [stopped, bar, name].join());
+    check('the note says so', /Not fully relaxed/.test(await text('note')));
+    await page.click('#easeStop');
+    check('going on ends well', !/Not fully|over/.test(await ready()), await text('note'));
   }
   check('no script errors', !errors.length, errors.join('\n'));
   await browser.close();

@@ -4,8 +4,9 @@
    Each has its own transition lines, but all share the primary lattice.
    tiers: null, or { list: [{ length, sites, lines, hidden, past, future }], at: the open one, cuts: [one more than layers, true = flat plane across the axis], behind: -1, 0 or 1 } */
 let tiers = null;
-const MOST_STACK = 6000, // heavy atoms in one tooth
-  LONGEST = 60;
+const atomLimit = () => Math.max(1, +$('limit').value || 6000), // set by the user, the only limit
+  overLimit = n =>
+    `${n.toLocaleString('en')} atoms (without H) have to be relaxed one by one, your limit is ${atomLimit().toLocaleString('en')}. Raise the atom limit or make the part shorter.`;
 const drawingOf = i => (i === tiers.at ? sites : tiers.list[i]?.sites);
 // The open drawing goes back into its place before something else is done with the list.
 function rest() {
@@ -68,62 +69,113 @@ function stackPlan(plan) {
       at: i
     }))
     .filter(t => t.sites.length);
-  if (Math.abs(plan.starts) < 3) return { why: 'Layers need at least three starts. Screws and closed rings cannot have them yet.' };
+  if (!plan.starts) return { why: 'With 0 starts the rings lie side by side and each closes on itself. There is nothing to stack.' };
   if (!list.length) return { why: 'Draw something in the stripe.' };
   const n = list.reduce((s, t) => s + t.sites.length * t.length, 0);
-  if (n > MOST_STACK) return { why: `${n} atoms per tooth. The limit is ${MOST_STACK}. Make a layer shorter.` };
+  if (n > atomLimit()) return { why: overLimit(n), n };
   return { ...plan, tiers: list, cuts: [...list.map(t => tiers.cuts[t.at]), tiers.cuts[list.at(-1).at + 1]] };
 }
-// A stack can take some seconds to relax. The page stays usable meanwhile.
+// Large parts take a while to relax. The page stays usable meanwhile, and a bar shows how far the forces have come down.
 let easing = 0,
-  easeOn = false;
+  easeOn = false, // the ring itself is still moving
+  easeOff = null; // stops it and shows what there is, or goes on
+/* round: relaxes for a moment and gives the largest force left, or 0 at the end. show: draws the result. */
+function easeUp(what, atoms, first, round, show) {
+  const began = Date.now();
+  let least = Math.max(first, 1e-3);
+  const top = Math.log(least / 1e-3);
+  const tell = word => {
+    $('easeTools').hidden = false;
+    $('easeBar').value = top ? 1 - Math.log(least / 1e-3) / top : 0;
+    $('easeStop').textContent = word === 'Relaxing' ? 'Stop here' : 'Go on';
+    $('busy').textContent =
+      `${word} ${what}: ${atoms.toLocaleString('en')} atoms, ${Math.round((Date.now() - began) / 1000)} s. Largest force left: ${Number((least * NEWTON).toPrecision(2))} nN, goal: 0.0016 nN`;
+  };
+  const go = () => {
+    const left = round();
+    if (left === null) return; // another part has taken its place
+    if (left) {
+      least = Math.max(1e-3, Math.min(least, left));
+      return on();
+    }
+    easeOff = null;
+    $('easeTools').hidden = true;
+    $('busy').textContent = '';
+    show(true);
+  };
+  const on = () => {
+    tell('Relaxing');
+    easeOff = off;
+    easing = setTimeout(go, 10);
+  };
+  const off = () => {
+    clearTimeout(easing);
+    tell('Stopped');
+    easeOff = on;
+    show(false);
+  };
+  clearTimeout(easing);
+  on();
+}
 function ease() {
   clearTimeout(easing);
-  if (!easeOn) return;
+  easeOff = null;
+  $('easeTools').hidden = true;
+  if (!easeOn) return easeFlat();
   const s = sys;
-  let rounds = 0;
-  const go = () => {
-    if (s !== sys) return;
-    const next = M.relax(s, 20000, 250, rel.X);
-    rel = { ...next, iter: rel.iter + next.iter };
-    if (!rel.done && ++rounds < 100) {
-      $('busy').textContent = 'Relaxing the layers …';
-      easing = setTimeout(go, 10);
-      return;
+  easeUp(
+    'the ring',
+    s.atoms.length,
+    rel.grad,
+    () => {
+      if (s !== sys) return null;
+      const next = M.relax(s, 20000, 250, rel.X, rel.memory);
+      rel = { ...next, iter: rel.iter + next.iter };
+      return rel.done || !next.iter ? 0 : rel.grad;
+    },
+    ended => {
+      if (ended) easeOn = false;
+      X.relaxed = rel.X;
+      for (const name of open3D()) scene(name);
+      $('note').textContent = noteNow();
+      showEnds();
+      holdAll();
+      warn();
+      paintAll();
+      pullAll();
+      followRing();
+      legend();
+      if (ended) easeFlat();
     }
-    $('busy').textContent = '';
-    easeOn = false;
-    X.relaxed = rel.X;
-    for (const name of open3D()) scene(name);
-    $('note').textContent = stackNote();
-    showEnds();
-    holdAll();
-    warn();
-    paintAll();
-    pullAll();
-    followRing();
-    legend();
-  };
-  $('busy').textContent = 'Relaxing the layers …';
-  easing = setTimeout(go, 10);
+  );
 }
-// The same for the flat version.
+// The uncoiled version follows after the ring, as long as it is shown.
 function easeFlat() {
   const own = straight;
-  let rounds = 0;
-  const go = () => {
-    if (own !== straight) return;
-    const next = M.relax(own.S, 20000, 250, own.X);
-    Object.assign(own, { X: next.X, E: next.E, done: next.done });
-    if (!own.done && ++rounds < 100) return void setTimeout(go, 10);
-    if ($('flatFig').hidden) return void delete scenes.flat;
-    scene('flat');
-    infoFlat(scenes.flat.m);
-    paintAll();
-    draw();
-    holdStraight();
-  };
-  if (!own.done) setTimeout(go, 10);
+  if (!own || own.done || easeOn || $('flatFig').hidden) return;
+  easeUp(
+    'the uncoiled version',
+    own.S.atoms.length,
+    own.grad,
+    () => {
+      if (own !== straight || $('flatFig').hidden) {
+        if (own === straight) $('busy').textContent = '';
+        $('easeTools').hidden = true;
+        return null;
+      }
+      const next = M.relax(own.S, 20000, 250, own.X, own.memory);
+      Object.assign(own, { X: next.X, E: next.E, done: next.done, grad: next.grad, memory: next.memory });
+      return own.done || !next.iter ? 0 : own.grad;
+    },
+    () => {
+      if ($('flatFig').hidden) return void delete scenes.flat;
+      scene('flat');
+      infoFlat(scenes.flat.m);
+      paintAll();
+      draw();
+      holdStraight();
+    }
+  );
 }
 const drawnLayers = () => tiers.list.filter((_, i) => !isEmpty(i));
 const weakNote = () =>
@@ -184,18 +236,17 @@ function showTiers() {
     return;
   }
   const { list, at, behind } = tiers,
-    full = list.length > 7 ? ' disabled' : '',
     edge = (j, text) =>
       per > 0 ? `<tr class="edge"><td></td><td colspan="${isSteps() ? 7 : 6}">${flag(j, `straight cut ${text}`)}</td></tr>` : '',
-    number = (name, value, most) => `<input name="${name}" type="number" min="0" max="${most}" value="${value}" aria-label="`,
+    number = (name, value) => `<input name="${name}" type="number" min="0" value="${value}" aria-label="`,
     row = (t, i) =>
       `<tr${i === at ? ' class="open"' : ''} data-row="${i}"><td><button data-tier="${i}" aria-pressed="${i === at}" aria-label="Draw layer ${i + 1}">${i + 1}</button></td>` +
       (per > 0
-        ? `<td>${number(`starts${i}`, Math.floor(t.length / per), 20)}Starts of layer ${i + 1}"></td><td>${number(`slices${i}`, t.length % per, LONGEST)}Crystal slices of layer ${i + 1}"></td>`
-        : `<td>${number(`slices${i}`, t.length, LONGEST)}Crystal slices of layer ${i + 1}"></td>`) +
+        ? `<td>${number(`starts${i}`, Math.floor(t.length / per))}Starts of layer ${i + 1}"></td><td>${number(`slices${i}`, t.length % per)}Crystal slices of layer ${i + 1}"></td>`
+        : `<td>${number(`slices${i}`, t.length)}Crystal slices of layer ${i + 1}"></td>`) +
       `<td>${isEmpty(i) ? 'empty' : heightText(t.length)}</td>` +
       (isSteps() ? `<td>${latticesText(i)}</td>` : '') +
-      `<td><button data-move="1" data-of="${i}" aria-label="Move layer ${i + 1} up"${i < list.length - 1 ? '' : ' disabled'}>▲</button><button data-move="-1" data-of="${i}" aria-label="Move layer ${i + 1} down"${i ? '' : ' disabled'}>▼</button></td><td><button data-add="1" data-of="${i}" aria-label="Copy layer ${i + 1} above"${full}>▲</button><button data-add="0" data-of="${i}" aria-label="Copy layer ${i + 1} below"${full}>▼</button></td><td><button data-drop="${i}" aria-label="Remove layer ${i + 1}">✕</button></td></tr>`;
+      `<td><button data-move="1" data-of="${i}" aria-label="Move layer ${i + 1} up"${i < list.length - 1 ? '' : ' disabled'}>▲</button><button data-move="-1" data-of="${i}" aria-label="Move layer ${i + 1} down"${i ? '' : ' disabled'}>▼</button></td><td><button data-add="1" data-of="${i}" aria-label="Copy layer ${i + 1} above">▲</button><button data-add="0" data-of="${i}" aria-label="Copy layer ${i + 1} below">▼</button></td><td><button data-drop="${i}" aria-label="Remove layer ${i + 1}">✕</button></td></tr>`;
   box.innerHTML =
     `<div class="tierRow">Layers along the extrusion</div>` +
     `<table><thead><tr><th>Layer</th>${per > 0 ? `<th>Starts of ${per}</th><th>+ slices</th>` : '<th>Crystal slices</th>'}<th>Length</th>${isSteps() ? '<th>Lattices</th>' : ''}<th>Move</th><th>Copy</th><th></th></tr></thead><tbody>` +
@@ -216,7 +267,7 @@ const walk = by => {
 $('walkUp').onclick = () => walk(1);
 $('walkDown').onclick = () => walk(-1);
 function setLength(n, i = tiers.at) {
-  tiers.list[i].length = Math.max(1, Math.min(LONGEST, Math.round(n) || 1));
+  tiers.list[i].length = Math.max(1, Math.round(n) || 1);
   update();
 }
 $('tiers').addEventListener('change', e => {
@@ -390,8 +441,6 @@ function showLength(N, z) {
   $('exNote').textContent = !z || !N ? '' : (z > 1 ? `1 start = ${gap} crystal slices, ` : '') + `1 turn = ${N} crystal slices`;
   if (!tiers && n === most) $('exNote').textContent += `. ${n} crystal slices is the most that can be drawn here, about 250,000 atoms`;
   $(tiers && !tiers.solo ? 'finite' : 'slice').checked = true;
-  const top = Math.min(LONGEST, Math.floor(MOST_STACK / Math.max(1, kept.size)));
-  if (tiers && n >= top) $('exNote').textContent += ` ${top} crystal slices is the most that can be relaxed in one piece here.`;
   $('sliceNote').textContent =
     `One crystal slice is one crystal period along the rod: ${(Math.hypot(...M.AXIS) * M.U).toFixed(2)} Å, ${{ 110: 2, 100: 4, 111: 6 }[dir]} atom layers.`;
   // Where the teeth meet first.
@@ -409,9 +458,7 @@ $('how').addEventListener('change', () => {
     tiers.solo = $('slice').checked;
     return update();
   }
-  const fits = Math.floor(MOST_STACK / Math.max(1, kept.size)); // as many slices as can be computed
-  if ($('finite').checked)
-    tiers = { list: [{ length: Math.max(1, Math.min(LONGEST, lengthNow, fits)) }], at: 0, cuts: [true, true], behind: 0 };
+  if ($('finite').checked) tiers = { list: [{ length: Math.max(1, lengthNow) }], at: 0, cuts: [true, true], behind: 0 };
   else {
     extrude = { turns: 0, starts: 0, slices: tiers.list[0].length };
     tiers = null;
@@ -421,11 +468,10 @@ $('how').addEventListener('change', () => {
 for (const id of Object.keys(FIELDS))
   $(id).addEventListener('change', () => {
     if (tiers) {
-      // Longer than can be computed: as long as possible.
       const e = Object.fromEntries(
         Object.entries(FIELDS).map(([i, k]) => [k, $(i).parentElement.hidden ? 0 : Math.round(+$(i).value) || 0])
       );
-      return setLength(Math.min(slicesOf(e, plan.repeats, Math.abs(plan.starts)), Math.floor(MOST_STACK / Math.max(1, kept.size))));
+      return setLength(slicesOf(e, plan.repeats, Math.abs(plan.starts)));
     }
     extrude = Object.fromEntries(Object.entries(FIELDS).map(([i, k]) => [k, $(i).parentElement.hidden ? 0 : Math.round(+$(i).value) || 0]));
     update();
@@ -436,3 +482,6 @@ $('primary').addEventListener('change', () => {
     extrude = Object.fromEntries(Object.entries(FIELDS).map(([i, k]) => [k, +$(i).value || 0]));
   makePrimary(+$('primary').value);
 });
+
+$('easeStop').onclick = () => easeOff?.();
+$('limit').addEventListener('change', () => update());

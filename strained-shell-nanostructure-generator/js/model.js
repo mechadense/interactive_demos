@@ -475,7 +475,8 @@ const Model = (() => {
         if (to && (goesOn(to.q, p, find) || crosses(to.q, p, find)?.q !== p)) to = null;
       }
       n.vec = p.vec;
-      return to ? { n, ...to } : { n, q: n, k: 0, l: 0, id: HERE, off: true };
+      // An empty place next to the neighbouring tooth is the same one for both teeth.
+      return to ? { n, ...to } : { n, ...reduce2(n, p.own?.vec || p.vec), off: true };
     });
 
   // All rod columns within `radius` Å of a line along the rod through `centre`, one site per column.
@@ -660,7 +661,10 @@ const Model = (() => {
     sys.images = [];
     const far = block ? Math.min(3, Math.ceil(12 / sys.cell[0][0])) : 3 + reachOf(vec),
       wide = vec && !block ? 3 : 0;
-    for (let k = -far; k <= far; k++)
+    // The nearest ones come first, so that a part of one or two teeth keeps the tooth itself.
+    const near = Array.from({ length: 2 * far + 1 }, (_, i) => i - far);
+    if (block) near.sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
+    for (const k of near)
       for (let l = -wide; l <= wide; l++)
         if (
           !sys.images.some(q => {
@@ -775,15 +779,12 @@ const Model = (() => {
     });
     const pairs = [];
     sys.still ||= motion(sys);
-    hs.forEach((a, m) =>
-      hs.forEach((b, n) => {
-        for (const id of sys.images) {
-          if (n < m || (n === m && id <= HERE) || (a.i === b.i && id === HERE)) continue;
-          if (Math.abs(b.pos[2] + sys.still.shift[id] - a.pos[2]) < o.clash && len(add(place(sys, b.pos, id), a.pos, -1)) < o.clash)
-            pairs.push([a.i, b.i]);
-        }
-      })
-    );
+    for (const [m, n, id] of closePairs(
+      sys,
+      hs.map(a => a.pos),
+      o.clash
+    ))
+      if (hs[m].i !== hs[n].i || id !== HERE) pairs.push([hs[m].i, hs[n].i]);
     // An H can also point straight into an atom of the lattice across a line.
     if (two) for (const h of hs) if (meets(h.i, h.pos, o.clash + 0.2, h.i)) pairs.push([h.i, h.i]);
     sys.clashes = pairs.length;
@@ -888,7 +889,7 @@ const Model = (() => {
           what.set(keyOf(q), { el, tier: i, firm: firm[i].has(p.join()) });
         }
     });
-    const tierOf = p => what.get(keyOf(p)).tier;
+    const tierOf = p => what.get(keyOf(p))?.tier ?? 0;
     if (new Set(tiers.map(t => t.vec || vec)).size > 1) touching = contacts(rod, tierOf, o, n);
     for (const p of rod) find.set(keyOf(p), p);
     find.stripes = stripes;
@@ -915,6 +916,7 @@ const Model = (() => {
         ])
           if (s.stuck.has(i) && s.atoms[j].p && asDrawn(s.atoms[j]) && patchy(s.atoms[j].role)) block.add(j);
       for (const i of s.stuck) if (patchy(s.atoms[i].role) && asDrawn(s.atoms[i])) block.add(i);
+      for (const j of block) if (!what.has(keyOf(s.atoms[j].p))) block.delete(j); // bridges that were not drawn
       if (!block.size) break;
       for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
@@ -1015,6 +1017,22 @@ const Model = (() => {
     S.flat = true;
     if (sys.block) S.loose = !sys.bonds.some(b => KL(b.id)[0]); // teeth that do not touch keep their distance
     S.mapped = Float64Array.from([...sys.straight.flat(), 0, 0, 0]);
+    if (sys.block && sys.N < 3) {
+      // Around the ring a part of one or two teeth meets itself again. Unrolled, its neighbours are repeats of their own.
+      const root = new Map(sys.bonds.filter(b => sys.atoms[b.j].el === 'H').map(b => [b.j, b.i])),
+        h = [...root.keys()],
+        step = id => flatStep(sys, ...KL(id), 0, 0, 0);
+      S.images = [0, 1, -1, 2, -2].map(k => ID(k, 0));
+      S.hh = closePairs(
+        S,
+        h.map(i => sys.straight[i]),
+        7,
+        (p, id) => [p[0], p[1] + step(id).s, p[2] + step(id).y]
+      )
+        .filter(([a, b, id]) => id !== HERE || root.get(h[a]) !== root.get(h[b]))
+        .map(([a, b, id]) => [h[a], h[b], id]);
+      S.ids = [...new Set([...sys.ids, ...S.images])];
+    }
     return S;
   }
   function flatStep(sys, k, l, qa, qd, qs) {
@@ -1111,6 +1129,32 @@ const Model = (() => {
     });
     return out;
   }
+  // All pairs of points closer than r, as [i, j, repeat of j], each once. The points are sorted into cubes, so that large parts stay quick.
+  function closePairs(sys, spots, r, put = (p, id) => place(sys, p, id)) {
+    const boxes = new Map(),
+      box = p => p.map(x => Math.floor(x / r)),
+      out = [];
+    sys.still ||= motion(sys);
+    sys.images.forEach((id, order) =>
+      spots.forEach((p, j) => {
+        const q = put(p, id),
+          k = box(q).join();
+        (boxes.get(k) || boxes.set(k, []).get(k)).push([j, q, id, order]);
+      })
+    );
+    spots.forEach((p, i) => {
+      const [x, y, z] = box(p),
+        list = [];
+      for (let a = x - 1; a <= x + 1; a++)
+        for (let b = y - 1; b <= y + 1; b++)
+          for (let c = z - 1; c <= z + 1; c++)
+            for (const [j, q, id, order] of boxes.get([a, b, c].join()) || [])
+              if ((j > i || (j === i && id > HERE)) && len(add(q, p, -1)) < r) list.push([i, j, id, order]);
+      list.sort((a, b) => a[1] - b[1] || a[3] - b[3]);
+      for (const v of list) out.push(v);
+    });
+    return out;
+  }
   function finish(sys) {
     const { atoms, bonds } = sys,
       at = atoms.map(() => []);
@@ -1136,13 +1180,12 @@ const Model = (() => {
     const h = atoms.map((a, i) => (a.el === 'H' ? i : -1)).filter(i => i >= 0);
     sys.hh = [];
     sys.still ||= motion(sys);
-    for (const i of h)
-      for (const j of h)
-        for (const id of sys.images) {
-          if (j < i || (j === i && id <= HERE) || (id === HERE && at[i][0][0] === at[j][0][0])) continue;
-          if (Math.abs(atoms[j].pos[2] + sys.still.shift[id] - atoms[i].pos[2]) > 7) continue;
-          if (len(add(place(sys, atoms[j].pos, id), atoms[i].pos, -1)) < 7) sys.hh.push([i, j, id]);
-        }
+    for (const [m, n, id] of closePairs(
+      sys,
+      h.map(i => atoms[i].pos),
+      7
+    ))
+      if (id !== HERE || at[h[m]][0][0] !== at[h[n]][0][0]) sys.hh.push([h[m], h[n], id]);
     sys.ids = [...new Set([HERE, ...bonds.flatMap(b => [b.id, back(b.id)]), ...sys.hh.map(v => v[2])])]; // the only steps that the energy needs
     // A sheet carries its twist and axial stretch as two extra coordinates at the end.
     sys.mapped = Float64Array.from([...atoms.flatMap(a => a.pos || mapPoint(sys, a)), ...(sys.vec ? [0, 0] : [])]);
@@ -1317,13 +1360,14 @@ const Model = (() => {
     });
     return E;
   }
-  function relax(sys, maxIter = 3000, maxMs = 3000, from = sys.mapped) {
+  // memory: the steps an earlier call has learned from, to go on where it stopped.
+  function relax(sys, maxIter = 3000, maxMs = 3000, from = sys.mapped, memory = []) {
     const start = Date.now();
     let X = from.slice(),
       G = new Float64Array(X.length),
       E = energy(sys, X, G);
     const n = X.length,
-      S = [],
+      S = memory,
       it = { E0: E };
     const d3 = (a, b) => {
       let t = 0;
@@ -1386,7 +1430,7 @@ const Model = (() => {
       G = G2;
       E = E2;
     }
-    return { X, E, iter, grad: it.g, done: it.g < 1e-3 };
+    return { X, E, iter, grad: it.g, done: it.g < 1e-3, memory: S };
   }
 
   // Bond stretch (fraction) and angle deviation (degrees) for one repeat.
