@@ -834,7 +834,7 @@ function showCrystals() {
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
   const t = {
     swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,
-    fill: `2 H or 3 H sharing an empty ${said('C')} site, ${said('O')} or ${said('N')} fills it`
+    fill: `clashing H, ${said('O')} or ${said('N')} fills the empty site there`
   };
   for (const o of $('patch').options) if (t[o.value] && o.textContent !== t[o.value]) o.textContent = t[o.value];
 }
