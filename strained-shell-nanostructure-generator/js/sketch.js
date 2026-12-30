@@ -62,12 +62,18 @@ function sketchTo(id, repeats) {
   g.fill();
   g.clip();
   const inside = p => !part || inStripe(p);
+  // The right border runs through a column that belongs to the next stripe. It is shown pale, as the copy of the one on the left border.
+  const right = part && unit(part.step),
+    onRight = p =>
+      part &&
+      Math.abs((p.g[0] * dot(right, RIGHT) + p.g[1] * dot(right, UP)) * M.U - (part.start + part.width) * Math.hypot(...part.step) * M.U) <
+        0.02;
   if (part) {
     // the stripe stays white, the rest is greyed out
     const u = unit(M.OUT[outward]),
       t = unit(part.step),
       P = Math.hypot(...part.step) * M.U,
-      a = part.start * P - 0.3,
+      a = part.start * P,
       b = a + part.width * P,
       at = (r, q) => [w / 2 + (r * dot(t, RIGHT) + q * dot(u, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(u, UP) - pan[1]) * z];
     g.fillStyle = repeats ? '#f3f5f8' : '#e4e7eb';
@@ -112,15 +118,12 @@ function sketchTo(id, repeats) {
       const { q, k } = p;
       let o = seen.get(k);
       if (!o) {
-        const here = inside(q);
+        const here = inside(q),
+          copy = repeats || (!here && onRight(p));
         const mine = own(k);
         seen.set(
           k,
-          (o = {
-            here: here || repeats,
-            v: here || !repeats ? mine : null,
-            ring: here || repeats ? el.get(here ? k : column(q)) : realEl(mine)
-          })
+          (o = { here: here || repeats, v: here || !copy ? mine : null, ring: here || copy ? el.get(here ? k : column(q)) : realEl(mine) })
         );
       }
       return o;
@@ -273,7 +276,7 @@ function sketchTo(id, repeats) {
     // In stripe mode the lines run from border to border. The repeats show them all the way.
     const P = part && !repeats ? Math.hypot(...part.step) * M.U : 0,
       side = part && dot(unit(part.step), RIGHT) * t[0] + dot(unit(part.step), UP) * t[1] < 0 ? -1 : 1,
-      ends = P ? [part.start * P - 0.3, (part.start + part.width) * P - 0.3].map(v => v * side) : [-150, 150];
+      ends = P ? [part.start * P, (part.start + part.width) * P].map(v => v * side) : [-150, 150];
     for (const [i, q] of ends.entries())
       g[i ? 'lineTo' : 'moveTo'](w / 2 + (c[0] + q * t[0] - pan[0]) * z, h / 2 - (c[1] + q * t[1] - pan[1]) * z);
     g.stroke();
@@ -297,7 +300,7 @@ function sketchTo(id, repeats) {
   if (lattices().length && !repeats) {
     const o = unit(M.OUT[outward]),
       t = unit(part.step),
-      r = part.start * Math.hypot(...part.step) * M.U - 0.3,
+      r = part.start * Math.hypot(...part.step) * M.U,
       at = q => [w / 2 + (r * dot(t, RIGHT) + q * dot(o, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(o, UP) - pan[1]) * z];
     g.font = '15px Literata,serif';
     g.textAlign = 'center';
@@ -847,53 +850,64 @@ function between(g, X, look, z, dotted, repeats) {
       d = sys.R0 + heightAt(p) - main;
     return [d * Math.sin(a), d * Math.cos(a), dot(p, x) * M.U];
   };
-  for (const [p, q] of LINKS)
-    if (p.two !== q.two) {
+  const put = placer(part.vec);
+  // A bond at a green place further out goes to a site some slices further, see M.around. Such a pair is not one of LINKS.
+  const pairs = LINKS.filter(([p, q]) => p.two !== q.two).flatMap(l =>
+    [l, [l[1], l[0]]].flatMap(([p, q], other) => {
+      if (!inStripe(p.q)) return [];
       const n = M.around(p.q, part.vec).find(n => !n.off && n.n.join() === add(q, add(p.q, p, -1)).join());
-      if (!n || !inStripe(p.q)) continue;
-      const both = look(p).ring && look({ q: M.reduce(q).q, k: M.reduce(q).q.join() }).ring;
-      const a = both && main !== null && spot(p).map((v, i) => v - spot(q)[i]),
-        e = a ? Math.abs(Math.hypot(...a) / longBond(p, q) - 1) : 0;
-      g.strokeStyle = both ? css(mix([75, 82, 96], RED, Math.min(1, e / 0.1))) : '#e3e6ea';
-      g.lineWidth = both ? Math.max(2, 0.16 * dotted) : Math.min(1.5, 0.08 * dotted);
-      for (let k = repeats ? -5 : 0; k <= (repeats ? 5 : 0); k++) {
-        const [a, b] = [X(p), X(q)],
-          d = [k * W * dot(t, RIGHT), -k * W * dot(t, UP)];
-        g.beginPath();
-        g.moveTo(a[0] + d[0], a[1] + d[1]);
-        g.lineTo(b[0] + d[0], b[1] + d[1]);
-        g.stroke();
-      }
+      if (!n || (other && !n.to)) return [];
+      if (!n.to) return [[p, q]];
+      const to = add(n.to, add(p, p.q, -1)),
+        home = M.reduce(to).q;
+      return [[p, Object.assign(to, { two: q.two, g: put(to, q.two), q: home, k: home.join() })]];
+    })
+  );
+  for (const [p, q] of pairs) {
+    const at = q.q || M.reduce(q).q,
+      both = look(p).ring && look({ q: at, k: at.join(), g: q.g }).ring;
+    const a = both && main !== null && spot(p).map((v, i) => v - spot(q)[i]),
+      e = a ? Math.abs(Math.hypot(...a) / longBond(p, q) - 1) : 0;
+    g.strokeStyle = both ? css(mix([75, 82, 96], RED, Math.min(1, e / 0.1))) : '#e3e6ea';
+    g.lineWidth = both ? Math.max(2, 0.16 * dotted) : Math.min(1.5, 0.08 * dotted);
+    for (let k = repeats ? -5 : 0; k <= (repeats ? 5 : 0); k++) {
+      const [a, b] = [X(p), X(q)],
+        d = [k * W * dot(t, RIGHT), -k * W * dot(t, UP)];
+      g.beginPath();
+      g.moveTo(a[0] + d[0], a[1] + d[1]);
+      g.lineTo(b[0] + d[0], b[1] + d[1]);
+      g.stroke();
     }
+  }
 }
-// The transition line: green where the slices of both lattices line up, red where they are half a slice off or more. Dashed: neutral fiber of the second lattice.
+// The transition line: green where the slices of both lattices line up (once for every slice lost per tooth), red where they are half a slice off or more. Dashed: neutral fiber of the second lattice.
 function drawBorder(g, s, short, at) {
   const P = Math.hypot(...part.step) * M.U,
     W = P * s.w,
     mid = s.mid * P,
     y = heightOf(s),
     far = short ? W / 2 : 150,
-    edge = short ? -0.3 : 0, // the borders lie just beside the atoms
-    own = s.lost - (s.before?.lost || 0);
+    own = M.drift(s).less;
   if (sys && !stale && fiberInside(s.index)) {
     const v = fiberAt(s.index);
     g.setLineDash([6, 5]);
     g.strokeStyle = '#0b4f8a';
     g.lineWidth = 1.5;
     g.beginPath();
-    g.moveTo(...at((short ? mid : 0) - far + edge, v));
-    g.lineTo(...at((short ? mid : 0) + far + edge, v));
+    g.moveTo(...at((short ? mid : 0) - far, v));
+    g.lineTo(...at((short ? mid : 0) + far, v));
     g.stroke();
     g.setLineDash([]);
   }
   g.lineWidth = 3.5;
   for (let r = -far; r < far; r += 0.5) {
     const o = r - Math.round(r / W) * W,
-      off = Math.min(1, 2 * Math.abs((own * o) / W));
+      turn = M.turnAt(s, (o / W) * M.drift(s).near),
+      off = Number.isNaN(turn) ? 1 : Math.min(1, 2 * Math.abs((own * o) / W - turn));
     g.strokeStyle = css(off < 0.5 ? mix(GREEN, YELLOW, off * 2) : mix(YELLOW, RED, off * 2 - 1));
     g.beginPath();
-    g.moveTo(...at(mid + r + edge, y));
-    g.lineTo(...at(mid + Math.min(far, r + 0.55) + edge, y));
+    g.moveTo(...at(mid + r, y));
+    g.lineTo(...at(mid + Math.min(far, r + 0.55), y));
     g.stroke();
   }
 }

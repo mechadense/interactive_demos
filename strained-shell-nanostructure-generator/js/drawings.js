@@ -56,6 +56,20 @@ const TWO = (x, y) => {
     h = Math.abs(Math.round(x / 1.2611)) / 2;
   return wedge(12, 9, 4, 8)(x, y) || (z >= -25 && z <= -20) || (z < 0 && z > -20 && h <= 1 + Math.abs(z + 12.5) / 4 + 0.01);
 };
+// The same with a second pillar on the border of the stripe. Two slices are lost there, so the lattices line up twice per tooth: 6 slices from the middle outside, 5 inside.
+const PILLARS = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2;
+  return TWO(x, y) || (z < 0 && z > -20 && (z > -12.5 ? 6 : 5) - h <= 1 + Math.abs(z + 12.5) / 4 + 0.01);
+};
+// Silicon teeth on diamond: four slices more inside, so there are four such places per tooth, 3 slices apart outside and 4 inside.
+const FOUR = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2,
+    gap = z > -9.5 ? 3 : 4,
+    off = Math.abs(h - gap * Math.round(h / gap));
+  return (z >= 0 && TWO(x, y)) || (z >= -25 && z <= -20) || (z < 0 && z > -20 && off <= 0.5 + Math.abs(z + 9.5) / 4 + 0.01);
+};
 // One piece without a gap: teeth on a ring of layers.
 const SOLID = (x, y) => wedge(12, 9, 4, 8)(x, y) || (y <= 0 && Math.round(y / 0.89175) >= -8);
 const TWIST = (x, y) => {
@@ -128,7 +142,7 @@ const chain =
 // Crown gear: a plain ring and blocks on its end that get narrower from layer to layer. half: half their width in half slices, taken around the axis.
 const RING = (x, y) => Math.abs(Math.round(y / 0.89175) - 0.5) <= 3.5,
   block = half => (x, y) => RING(x, y) && Math.abs(Math.round(x / 1.2611)) <= half;
-// Lantern gear: two rings joined by round pins. The list of layers has the ring at both ends.
+// Lantern gear: two rings joined by oval pins. The list of layers has the ring at both ends.
 const HOOP = (x, y) => Math.abs(Math.round(y / 0.89175) - 0.5) <= 4.5;
 const disc = (cx, cy, r) => (x, y) => Math.hypot(x - cx, y - cy) < r,
   wall =
@@ -201,6 +215,18 @@ const EXAMPLES = {
     racks: ['Flat 45° racks, crossed', wedge(12, 11, 5, 6), 'sheet', 192, 16, 'swap', 12, true, 'racks'],
     worm: ['Worm drive, tilted wheel', wedge(6, 6, 4, 3), 'sheet', 280, 1, 'swap', 6, true, 'worm'],
     step: ['Straight gear on a second ring, two lattices', TWO, 'steps', 0, 24, 'swap', 12, 'apart', '', { line: -12.5, lost: 2 }],
+    pillars: [
+      'Straight gear on a second ring, two pillars per tooth',
+      PILLARS,
+      'steps',
+      0,
+      24,
+      'swap',
+      12,
+      'apart',
+      '',
+      { line: -12.5, lost: 2 }
+    ],
     twist: [
       'Gear with 45° teeth on a second ring, two lattices',
       TWIST,
@@ -265,6 +291,21 @@ const EXAMPLES = {
       false,
       [[2]]
     ],
+    foils: [
+      'Two slices thin: silicon teeth on a diamond ring, four pillars per tooth',
+      FOUR,
+      'steps',
+      0,
+      24,
+      'swap',
+      12,
+      true,
+      '',
+      { line: -9.5, lost: -4, crystals: ['Si', 'C'] },
+      '100',
+      false,
+      [[2]]
+    ],
     round: ['Round rack: teeth are closed rings', FLANK, 'sheet', 288, 0, 'swap', 8, true],
     ribs: ['One ring with three teeth', RIBS, 'rod', 288, 0, 'swap', 0, true],
     diagonal: ['Gear with 45° teeth, meshing', FLANK, 'sheet', 128, 16, 'swap', 8, true],
@@ -315,7 +356,7 @@ const EXAMPLES = {
       [[5], [6, 0, true]]
     ],
     lantern: [
-      'Lantern gear, round pins between two rings, only C and H',
+      'Lantern gear, oval pins between two rings, only C and H',
       HOOP,
       'sheet',
       0,
@@ -327,7 +368,7 @@ const EXAMPLES = {
       null,
       undefined,
       false,
-      [[5], [16, disc(0, 0, 4.2)], [5, () => true]]
+      [[5], [16, (x, y) => Math.hypot(x / 4.4, (y - 0.45) / 3.2) < 1], [5, () => true]]
     ],
     crown: [
       'Crown gear, teeth along the axis, only C and H',
@@ -806,7 +847,7 @@ function beside(p) {
   if (part?.vec.second)
     return M.around(p, part.vec)
       .filter(n => !n.off)
-      .map(n => own(here ? n.q.join() : M.reduce(n.n).q.join()))
+      .map(n => own(here ? n.q.join() : M.reduce(n.to || n.n).q.join()))
       .filter(Boolean);
   return M.neighbours(p)
     .map(n => own(here ? column(n) : M.reduce(n).q.join()))

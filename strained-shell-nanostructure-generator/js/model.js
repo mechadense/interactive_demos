@@ -361,7 +361,7 @@ const Model = (() => {
   /* Two lattices in one stripe. vec.second describes the other one: it has `lost` slices per tooth less than the stripe (more if negative) and the same number of teeth.
      It takes all sites on one side of a line across `out`: below `line` for side -1, above for side 1. A stripe can have such lattices on both sides, several on each,
      every one beyond the last. index: 1, 2 … outward, -1, -2 … inward, before: the lattice on the near side of its line, null for the first. Both are pieces of the same crystal, centred on the middle of the
-     stripe. Only there, up to `reach` slices from the middle, atoms bond across the line. Further out the slices no longer line up.
+     stripe. There, up to `reach` slices from the middle, atoms bond across the line. A line that loses n slices per tooth has n such places, evenly spaced: see `across`.
      lattices: [{ index, line, lost, along }], from the stripe outward and inward, with all slices counted from the stripe.
      along: whole repeats by which the second lattice also shifts along the rod from tooth to tooth. Slanted teeth need it, because the same screw is steeper further in. */
   function withSecond(vec, step, out, lattices) {
@@ -425,19 +425,47 @@ const Model = (() => {
     return most;
   };
   const home = (p, vec) => reduce2(p, layer(p, vec)?.vec || vec);
-  // The four neighbours of a site inside the stripe. off: the neighbour lies in the other lattice and does not line up.
+  /* The bond from p across a line, in the crystal direction of its neighbour n. At the middle of the stripe both lattices are one crystal. From there on the slices drift apart, and after
+     w / lost slices they are off by exactly one, so they line up again. There the partner is the site `turn` slices further. With slanted teeth the lattices also shift along the rod, and
+     a place counts only if that shift is a multiple of the repeat. Returns the partner and the lattice it is in, or null where the slices do not line up. */
+  const drift = line => ({
+    less: line.lost - (line.before?.lost || 0),
+    shift: line.along - (line.before?.along || 0),
+    near: line.w - (line.before?.lost || 0),
+    far: line.w - line.lost
+  });
+  // The green place next to a point `at` slices from the middle, in the lattice on the near side of the line (or the far side). NaN: no bonds there.
+  function turnAt(line, at, far) {
+    const d = drift(line),
+      turn = d.less ? Math.round((at * d.less) / (far ? d.far : d.near)) : 0;
+    return turn && (turn * d.shift) % d.less ? NaN : turn;
+  }
+  function across(p, n, own, s, vec) {
+    const line = Math.abs(s?.index || 0) > Math.abs(own?.index || 0) ? s : own,
+      far = line.index === own?.index,
+      d = drift(line),
+      at = slice(p, line),
+      step = slice(n, line) - at,
+      turn = turnAt(line, at + step / 2, far);
+    if (Number.isNaN(turn)) return null;
+    const by = far ? turn : -turn,
+      to = turn ? add(add(n, line.step, by), AXIS, turn ? (-by * d.shift) / d.less : 0) : n,
+      end = slice(to, line);
+    // The partner has to find the same place, and both together must be close enough to it.
+    if (turnAt(line, end - step / 2, !far) !== turn) return null;
+    const off = (at + end) / 2 - (turn && (turn * (d.near + d.far)) / 2 / d.less);
+    return Math.abs(off) <= line.reach + 1e-6 ? { to, turn, vec: s?.vec || vec } : null;
+  }
+  // The four neighbours of a site inside the stripe. to: the place of the bonded atom, if it is not n itself. off: the neighbour lies in the other lattice and does not line up.
   function around(p, vec) {
     if (vec?.atoms) return aroundIn(p, vec.atoms);
     const own = layer(p, vec);
     return neighbours(p).map(n => {
       const s = layer(n, vec);
       if (s === own) return { n, ...reduce2(n, s?.vec || vec) };
-      const line = Math.abs(s?.index || 0) > Math.abs(own?.index || 0) ? s : own;
-      return {
-        n,
-        ...(vec.whole ? { q: n, k: 0, l: 0, id: HERE } : reduce2(n)),
-        off: Math.abs(slice(p, line) + slice(n, line)) / 2 > line.reach + 1e-6
-      };
+      const b = across(p, n, own, s, vec);
+      if (b?.turn) return { n, to: b.to, ...reduce2(b.to, b.vec), off: false };
+      return { n, ...(vec.whole ? { q: n, k: 0, l: 0, id: HERE } : reduce2(n)), off: !b };
     });
   }
 
@@ -459,11 +487,13 @@ const Model = (() => {
   function crosses(p, n, find) {
     for (const vec of find.stripes) {
       const s = layer([...n], vec),
-        own = layer([...p], vec),
-        q = nameOf(own) === nameOf(p.own) && nameOf(s) !== nameOf(own) && find.get(nameOf(s) + '/' + n.join());
-      if (!q || !fits(p.vec, p, q) || !fits(q.vec, p, q)) continue;
-      const line = Math.abs(s?.index || 0) > Math.abs(own?.index || 0) ? s : own;
-      if (Math.abs(slice(p, line) + slice(n, line)) / 2 <= line.reach + 1e-6) return { q, k: 0, l: 0, id: HERE };
+        own = layer([...p], vec);
+      if (nameOf(own) !== nameOf(p.own) || nameOf(s) === nameOf(own)) continue;
+      const b = across(p, n, own, s, vec);
+      if (!b) continue;
+      const r = b.turn ? reduce2(b.to, b.vec) : { q: n, k: 0, l: 0, id: HERE },
+        q = find.get(nameOf(s) + '/' + r.q.join());
+      if (q && fits(p.vec, p, q) && fits(q.vec, p, q)) return { ...r, q };
     }
     return null;
   }
@@ -472,7 +502,8 @@ const Model = (() => {
       let to = goesOn(p, n, find);
       if (!to) {
         to = crosses(p, n, find);
-        if (to && (goesOn(to.q, p, find) || crosses(to.q, p, find)?.q !== p)) to = null;
+        const from = to && add(to.q, add(p, n, -1)); // the way back, in the crystal of the partner
+        if (to && (goesOn(to.q, from, find) || crosses(to.q, from, find)?.q !== p)) to = null;
       }
       n.vec = p.vec;
       // An empty place next to the neighbouring tooth is the same one for both teeth.
@@ -2220,6 +2251,8 @@ const Model = (() => {
     inFirst,
     home,
     around,
+    turnAt,
+    drift,
     neighbours,
     reduce,
     survivalRange,
