@@ -111,6 +111,25 @@ const stack = (teeth, count, floor, thick, tooth) => {
 const FLANK = wedge(8, 9, 5, 4),
   FINE = FLANK,
   RIBS = (x, y) => FLANK(x, y) && Math.abs(Math.round(x / 1.2611)) <= 24;
+// Seats for the rollers of a chain between pointed teeth. pitch in slices, seat: radius of a roller in Å, high: height of the teeth and base: wall below the seats in atom layers.
+const chain =
+  (pitch, seat, high, base, up = 2) =>
+  (x, y) => {
+    const z = Math.round(y / 0.89175),
+      P = pitch * 2.5222,
+      t = Math.abs(((((x + P / 2) % P) + P) % P) - P / 2);
+    return (
+      z > -base &&
+      z <= high &&
+      Math.hypot(P / 2 - t, y - seat - up) > seat &&
+      (y <= seat + up || t <= P / 2 - seat - 0.55 * (y - seat - up))
+    );
+  };
+// Crown gear: a plain ring and blocks on its end that get narrower from layer to layer. half: half their width in half slices, taken around the axis.
+const RING = (x, y) => Math.abs(Math.round(y / 0.89175) - 0.5) <= 3.5,
+  block = half => (x, y) => RING(x, y) && Math.abs(Math.round(x / 1.2611)) <= half;
+// Lantern gear: two rings joined by round pins. The list of layers has the ring at both ends.
+const HOOP = (x, y) => Math.abs(Math.round(y / 0.89175) - 0.5) <= 4.5;
 const disc = (cx, cy, r) => (x, y) => Math.hypot(x - cx, y - cy) < r,
   wall =
     (lo, hi, half, top, mid = 0) =>
@@ -279,6 +298,51 @@ const EXAMPLES = {
       undefined,
       false,
       [[6], [14, 0]]
+    ],
+    sprocket: [
+      'Sprocket for a roller chain, only C and H',
+      chain(12, 8.5, 17, 5),
+      'sheet',
+      0,
+      14,
+      'dimer',
+      12,
+      false,
+      '',
+      null,
+      undefined,
+      false,
+      [[5], [6, 0, true]]
+    ],
+    lantern: [
+      'Lantern gear, round pins between two rings, only C and H',
+      HOOP,
+      'sheet',
+      0,
+      20,
+      'dimer',
+      10,
+      false,
+      '',
+      null,
+      undefined,
+      false,
+      [[5], [16, disc(0, 0, 4.2)], [5, () => true]]
+    ],
+    crown: [
+      'Crown gear, teeth along the axis, only C and H',
+      RING,
+      'sheet',
+      0,
+      16,
+      'dimer',
+      12,
+      false,
+      '',
+      null,
+      undefined,
+      false,
+      [[5], [4, block(8)], [4, block(6)], [4, block(4)]]
     ],
     hub45: [
       'Gear with 45° teeth and two hubs, three layers',
@@ -469,7 +533,7 @@ function dressUp() {
   for (const v of sites.values()) if (v.el === 'O' && M.neighbours(v.p).filter(q => sites.get(q.join())?.el === 'N').length > 1) v.el = 'C'; // no N–O–N bridges
 }
 // Layers of an example: [length, height in atom layers up to which its drawing is kept, true to add no N or O to it]
-// or [length, { fill, in, lost }] with a drawing and lines of its own.
+// or [length, { fill, in, lost }] with a drawing and lines of its own, or [length, f] with the sites of the example where f(x, y) is true.
 function pile(spec) {
   const whole = sites,
     u = unit(M.OUT[outward]);
@@ -489,6 +553,13 @@ function pile(spec) {
           future: []
         };
       }
+      if (typeof how === 'function')
+        return {
+          length,
+          sites: new Map([...whole].filter(([, v]) => how(...flat(v.p).map(q => q / size()))).map(([k, v]) => [k, { ...v }])),
+          past: [],
+          future: []
+        };
       const top = how;
       sites = new Map(
         [...whole].filter(([, v]) => Math.round((dot(v.p, u) * M.U) / size() / 0.89175) <= top).map(([k, v]) => [k, { ...v }])
@@ -834,7 +905,8 @@ function showCrystals() {
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
   const t = {
     swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,
-    fill: `clashing H, ${said('O')} or ${said('N')} fills the empty site there`
+    fill: `clashing H, ${said('O')} or ${said('N')} fills the empty site there`,
+    dimer: `clashing H leave, some ${said('C')} bond to each other`
   };
   for (const o of $('patch').options) if (t[o.value] && o.textContent !== t[o.value]) o.textContent = t[o.value];
 }
