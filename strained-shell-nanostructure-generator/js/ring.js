@@ -174,7 +174,8 @@ function build() {
   const howBig = stack && sys ? stackSize() : '';
   noteNow = () =>
     stack && (stack.why || sys || profile)
-      ? stack.why || (sys ? stackNote(howBig) : 'At this length the part does not hold together all the way around the axis. Make it longer.')
+      ? stack.why ||
+        (sys ? stackNote(howBig) : 'At this length the part does not hold together all the way around the axis. Make it longer.')
       : !list.length
         ? sites.size
           ? 'The stripe is empty. Draw in it or move it.'
@@ -188,7 +189,7 @@ function build() {
                 ? `, ${loose} site${loose > 1 ? 's' : ''} left out: ${$('single').checked ? 'loose' : 'loose or singly bonded'}`
                 : '') +
               (cleaned.pieces > 1 ? `, in ${cleaned.pieces} separate pieces. Only their H atoms feel each other` : '') +
-              `. Ring facing [${plain(out)}] outward.` +
+              `. Ring facing [${plain(out)}] outward.${leftOutNote()}` +
               (sheet && !cleaned.joined
                 ? starts
                   ? ` The stripes do not touch, so this is ${!N ? 'a set of separate straight rods' : Math.abs(starts) > 1 ? Math.abs(starts) + ' separate coils' : 'a single coil'}, with the pitch held fixed.`
@@ -403,7 +404,8 @@ function assemble(Y, flat, half, sys) {
     const filled = new Map(),
       at = x => (live[x] && !H[x % n] ? els[x % n] : filled.get(x)),
       around = y => near(y).filter(z => at(z)),
-      open = new Set([...gaps.keys()].filter(y => around(y).length > 1));
+      onlyH = ['h', 'dimer', 'radical'].includes($('patch').value),
+      open = new Set(onlyH ? [] : [...gaps.keys()].filter(y => around(y).length > 1));
     const spread = y => {
       for (const z of near(y)) if (!at(z) && !H[z % n] && around(z).length > 1) open.add(z);
     };

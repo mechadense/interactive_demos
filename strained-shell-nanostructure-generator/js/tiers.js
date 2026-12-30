@@ -189,13 +189,35 @@ function whyStuck() {
     ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`
     : `The ${said('C')} atoms there already have ${said('N')} or ${said('O')} next to them.`;
 }
+// Stretched past the length of the largest force, a dimer bond is torn: the atoms could not hold each other.
+const tornDimers = () => {
+  const s = M.measure(sys, rel.X).stretch,
+    n = sys.bonds.filter((b, i) => b.dimer && s[i] > b.par.limit).length;
+  return n ? ` ${n} of these bonds ${n > 1 ? 'are' : 'is'} torn open again, because the atoms sit too far apart.` : '';
+};
+// H of different atoms closer than this still clash in the relaxed part. The shortest distance measured in a crystal is about 1.57 Å.
+const TIGHT = 1.7;
+const tightNote = () => {
+  const n = M.closeH(sys, rel.X, TIGHT).length;
+  return n
+    ? ` ${n} pair${n > 1 ? 's' : ''} of H stay${n > 1 ? '' : 's'} closer than ${TIGHT} Å.`
+    : ` All H of different atoms end up at least ${TIGHT} Å apart.`;
+};
+const leftOutNote = () =>
+  (sys.dimers
+    ? ` ${sys.dimers} pair${sys.dimers > 1 ? 's' : ''} of ${said('C')} bonded to each other in place of two clashing H.${rel.done ? tornDimers() : ''}`
+    : '') +
+  (sys.radicals
+    ? ` ${sys.radicals} clashing H left out, which leaves ${sys.radicals} open bond${sys.radicals > 1 ? 's' : ''} (radical${sys.radicals > 1 ? 's' : ''}).`
+    : '') +
+  ($('patch').value === 'dimer' && rel.done && sys.clashes ? tightNote() : '');
 // Taken down when a part is made, because the drawing may change while the part still relaxes.
 const stackSize = () => {
   const n = tiers.list.length > 1 ? drawnLayers().length : tiers.list[0].length;
   return `in ${n} ${tiers.list.length > 1 ? 'layer' : 'crystal slice'}${n > 1 ? 's' : ''}`;
 };
 const stackNote = size =>
-  `${sys.atoms.length} atoms per tooth ${size}, ends included.` +
+  `${sys.atoms.length} atoms per tooth ${size}, ends included.${leftOutNote()}` +
   (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.${weakNote()}` : '') +
   (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms). ${whyStuck()}` : '') +
   (sys.touching?.size

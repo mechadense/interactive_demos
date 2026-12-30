@@ -3,6 +3,7 @@
 {
   const BEARINGS = ['shaft', 'housing', 'journal', 'sleeve', 'round', 'ribs'];
   const kinds = [
+    ['Gears', (e, k) => ['crown', 'lantern'].includes(k)],
     ['Gears with a hub', e => e[12]],
     ['Gears with nested lattices', e => e[2] === 'steps'],
     ['Rings with teeth inward', e => e[11]],
@@ -17,7 +18,7 @@
         ? 'Different crystals in one gear'
         : BEARINGS.includes(k)
           ? 'Slide bearings and round racks'
-          : kinds.find(([, is]) => is(e))[0];
+          : kinds.find(([, is]) => is(e, k))[0];
   const RODS = ['110', '100', '111'];
   const ORDER = [
     'Gears',
