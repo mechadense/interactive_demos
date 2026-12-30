@@ -191,7 +191,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       dark = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 130;
     out.style.background = `rgb(${c})`;
     out.style.color = dark ? '#fff' : '#10131a';
-    out.textContent = `Worst bond of both parts at ${T} K: ${busy ? 'still computing …' : text + (/universe/.test(text) ? '' : ` (part ${s})`)}`;
+    out.textContent = `Worst bond of both parts at ${T} K: ${busy ? 'still computing …' : text + (/universe/.test(text) ? '' : ` (part ${s})`) + WRONG}`;
   }
   const stretches = p => `+${(Math.max(...p.shape.m.stretch) * 100).toFixed(1)} %`;
   function tell(s) {
@@ -716,7 +716,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     if (A && B)
       R.save(
         `pair-${A.mat}${A.z}-${B.mat}${B.z}.json`,
-        new Blob([Design.writePair(A.drawing, { ...B.drawing, mirror: state.B.mirror })], { type: 'application/json' })
+        new Blob([Design.writePair(A.drawing, { ...B.drawing, mirror: state.B.mirror }, +$('twoGap').value)], { type: 'application/json' })
       );
   };
   $('pairLoad').onclick = () => $('pairFile').click();
@@ -728,6 +728,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
         const { mat, teeth, inner, mirror } = o[s];
         state[s] = { key: 'file', mat, teeth, inner: s === 'B' && inner, mirror: s === 'B' && mirror };
       }
+      $('twoGap').value = o.gap;
       cam = null;
       later();
     })
@@ -764,7 +765,11 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     const c = $('two');
     let last = null,
       pans = false;
-    const touches = new Map();
+    const both = twoFingers(c, (dx, dy, k) => {
+      zoom = Math.max(0.5, Math.min(12, zoom * k));
+      shift = [shift[0] + dx / zoom, shift[1] + dy / zoom];
+      draw();
+    });
     c.style.touchAction = 'pan-y';
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('dblclick', () => {
@@ -779,6 +784,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', e => {
+      if (both()) last = null;
       if (!last || !cam) return;
       const dx = e.clientX - last[0],
         dy = e.clientY - last[1];

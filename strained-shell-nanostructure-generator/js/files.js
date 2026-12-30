@@ -74,6 +74,23 @@ addEventListener('scroll', () => (shot.hidden = true), true);
 addEventListener('keydown', e => {
   if (e.key === 'Escape') shot.hidden = true;
 });
+// Both layers of a view in one picture. small: only the square in the middle, that many pixels wide.
+function pictureOf(c, gl, small = 0) {
+  const p = document.createElement('canvas'),
+    g = p.getContext('2d'),
+    side = Math.min(c.width, c.height);
+  p.width = small || c.width;
+  p.height = small || c.height;
+  g.fillStyle = getComputedStyle(c).backgroundColor === 'rgba(0, 0, 0, 0)' ? '#f3f5f7' : getComputedStyle(c).backgroundColor;
+  g.fillRect(0, 0, p.width, p.height);
+  for (const l of getComputedStyle(gl).zIndex > getComputedStyle(c).zIndex ? [c, gl] : [gl, c]) {
+    if (!l.width) continue;
+    const k = l.width / c.width;
+    if (small) g.drawImage(l, ((c.width - side) / 2) * k, ((c.height - side) / 2) * k, side * k, side * k, 0, 0, small, small);
+    else g.drawImage(l, 0, 0, p.width, p.height);
+  }
+  return p;
+}
 function pictureMenu(c, gl, paint, name) {
   let from = null;
   c.addEventListener('pointerdown', e => (from = e.button === 2 ? [e.clientX, e.clientY] : null));
@@ -85,15 +102,7 @@ function pictureMenu(c, gl, paint, name) {
     shot.onclick = () => {
       shot.hidden = true;
       paint();
-      const p = document.createElement('canvas');
-      p.width = c.width;
-      p.height = c.height;
-      const g = p.getContext('2d');
-      g.fillStyle = getComputedStyle(c).backgroundColor === 'rgba(0, 0, 0, 0)' ? '#f3f5f7' : getComputedStyle(c).backgroundColor;
-      g.fillRect(0, 0, p.width, p.height);
-      for (const l of getComputedStyle(gl).zIndex > getComputedStyle(c).zIndex ? [c, gl] : [gl, c])
-        if (l.width) g.drawImage(l, 0, 0, p.width, p.height);
-      p.toBlob(b => saveText(name() + '.jpg', b, true), 'image/jpeg', 0.93);
+      pictureOf(c, gl).toBlob(b => saveText(name() + '.jpg', b, true), 'image/jpeg', 0.93);
     };
   });
 }
@@ -147,8 +156,18 @@ const designNow = () => {
     single: $('single').checked,
     weak: $('weak').checked,
     trim: $('trim').checked,
+    closed: $('ends').checked,
+    flat: $('even').checked,
+    second: pairWanted() && {
+      part: $('pair').value,
+      gap: +$('gap').value,
+      ...($('pair').value === 'worm' ? { teeth: +$('teeth').value } : {}),
+      ...($('pair').value === 'nut' ? { cut: $('cut').checked } : {})
+    },
+    rack: isSheet() && !tiers && $('rack').value && { part: $('rack').value, gap: +$('rackGap').value },
     design: {
       ...p,
+      extrude: p.extrude || (lengthNow > 0 ? { turns: 0, starts: 0, slices: lengthNow } : null),
       sites: mine(sites),
       tiers: p.tiers && { ...p.tiers, list: p.tiers.list.map((t, i) => ({ ...t, sites: asLayer(i, () => mine(t.sites)) })) }
     }
@@ -175,6 +194,8 @@ function showDesign(o) {
   $(o.single ? 'single' : 'singleOff').checked = true;
   $('weak').checked = o.weak;
   $('trim').checked = o.trim;
+  $('ends').checked = o.closed;
+  $('even').checked = o.flat;
   openPart(o);
 }
 $('saveDesign').onclick = () => {

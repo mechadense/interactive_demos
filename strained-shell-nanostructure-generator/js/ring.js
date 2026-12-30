@@ -150,6 +150,7 @@ function build() {
   clearTimeout(probe);
   if (sys && !steps && !stack)
     probe = setTimeout(() => {
+      if (!sys || sys !== profile) return; // another drawing came in between
       share = M.stretchShare(plan, sys);
       info('relaxed', scenes.relaxed.m, rel);
       warn();

@@ -27,8 +27,37 @@ for (const id of ['colour', 'temp'])
 document.querySelectorAll('[data-what]').forEach(b => (b.onclick = () => choose(b.dataset.what)));
 $('face').onclick = faceView;
 $('crys').onclick = crystalView;
+/* Two fingers on a 3D view: moving them together pans, spreading them zooms. act gets the way of their middle in pixels and the factor of their distance.
+   Gives a function that tells whether two fingers are down. */
+function twoFingers(c, act) {
+  const at = new Map(),
+    middle = () => {
+      const [a, b] = [...at.values()];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1];
+    };
+  c.addEventListener('pointerdown', e => e.pointerType === 'touch' && at.set(e.pointerId, [e.clientX, e.clientY]));
+  c.addEventListener('pointermove', e => {
+    if (!at.has(e.pointerId)) return;
+    const was = at.size === 2 && middle();
+    at.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!was) return;
+    const now = middle();
+    act(now[0] - was[0], now[1] - was[1], now[2] / was[2]);
+  });
+  for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => at.delete(e.pointerId));
+  // Otherwise the browser would scroll the page.
+  for (const t of ['touchstart', 'touchmove']) c.addEventListener(t, e => e.touches.length > 1 && e.preventDefault(), { passive: false });
+  return () => at.size > 1;
+}
 for (const [n] of NAMES) {
-  const c = $(n);
+  const c = $(n),
+    two = twoFingers(c, (dx, dy, k) =>
+      withCam(n, () => {
+        zoom = Math.max(0.5, Math.min(12, zoom * k));
+        shift = [shift[0] + dx / zoom, shift[1] + dy / zoom];
+        draw();
+      })
+    );
   let last = null,
     pans = false;
   c.addEventListener('dblclick', () => {
@@ -40,11 +69,12 @@ for (const [n] of NAMES) {
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => {
     if (e.button === 1) e.preventDefault();
-    pans = dragMode || e.shiftKey || e.button > 0;
+    pans = e.shiftKey || e.button > 0;
     last = [e.clientX, e.clientY];
     c.setPointerCapture(e.pointerId);
   });
   c.addEventListener('pointermove', e => {
+    if (two()) last = null; // the finger that stays does not turn the part
     if (!last) return;
     const dx = e.clientX - last[0],
       dy = e.clientY - last[1];
@@ -73,23 +103,15 @@ for (const [n] of NAMES) {
 function showModes() {
   document.querySelectorAll('[data-form]').forEach(b => b.setAttribute('aria-pressed', b.dataset.form === form));
   document.querySelectorAll('[data-paint]').forEach(b => b.setAttribute('aria-pressed', b.dataset.paint === tint));
-  document.querySelectorAll('[data-drag]').forEach(b => b.setAttribute('aria-pressed', dragMode));
-  for (const [n] of NAMES) {
-    $(n).style.cursor = dragMode ? 'move' : '';
-    $(n).style.touchAction = dragMode ? 'none' : '';
-  }
 }
 $('views').addEventListener('click', e => {
-  const b = e.target.closest('[data-form],[data-paint],[data-drag]');
+  const b = e.target.closest('[data-form],[data-paint]');
   if (!b) return;
   if (b.dataset.form) form = b.dataset.form;
-  else if (b.dataset.paint) tint = b.dataset.paint;
-  else dragMode = !dragMode;
+  else tint = b.dataset.paint;
   showModes();
-  if (!('drag' in b.dataset)) {
-    paintAll();
-    legend();
-  }
+  paintAll();
+  legend();
 });
 showModes();
 $('early').onclick = () => {
