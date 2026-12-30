@@ -449,7 +449,7 @@ function showEnds() {
     ends = own ? (own[0] + own.at(-1)) / 2 - own[5] : 0;
   $('endsNote').textContent = !ended
     ? tiers
-      ? 'Only the open layer is shown, cut from an endless tube. The others stay in the table. Bending towards the ends cannot be seen this way.'
+      ? 'Side view of the open layer, cut from an endless tube. Bending towards the ends cannot be seen this way.'
       : 'Side view with the ring axis. The part is cut from an endless tube, so its wall is straight up to the cuts.'
     : 'Side view with the ring axis. One or two crystal slices are too short to show a bend.';
   if (own)
@@ -470,6 +470,11 @@ function showLength(N, z) {
   $('exNote').textContent = !z || !N ? '' : (z > 1 ? `1 start = ${gap} crystal slices, ` : '') + `1 turn = ${N} crystal slices`;
   if (!tiers && n === most) $('exNote').textContent += `. ${n} crystal slices is the most that can be drawn here, about 250,000 atoms`;
   $(tiers && !tiers.solo ? 'finite' : 'slice').checked = true;
+  const alone = tiers?.solo && tiers.list.length > 1;
+  $('soloNote').hidden = !alone;
+  $('soloNote').textContent = alone
+    ? `Only the open layer is shown, layer ${tiers.at + 1} of ${tiers.list.length}, as an endless tube. This cheap mode repeats one crystal slice, so it cannot hold several layers. “The finite whole length” above shows them all.`
+    : '';
   $('sliceNote').textContent =
     `One crystal slice is one crystal period along the rod: ${(Math.hypot(...M.AXIS) * M.U).toFixed(2)} Å, ${{ 110: 2, 100: 4, 111: 6 }[dir]} atom layers.`;
   // Where the teeth meet first.

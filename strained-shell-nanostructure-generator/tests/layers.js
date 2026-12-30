@@ -110,9 +110,11 @@ run(async check => {
     await ready();
     const one = await page.evaluate(() => [sys.atoms.length, !!sys.block, tiers.list.length]);
     check('several layers, only the open one', one[0] < whole / 4 && !one[1] && one[2] === 2, one.join());
+    check('and the tool says so', (await page.textContent('#soloNote')).includes('of 2') && (await page.isVisible('#soloNote')));
     await page.click('#finite');
     await ready();
     check('and back to the whole part', (await page.evaluate(() => sys.atoms.length)) === whole);
+    check('without the note', await page.isHidden('#soloNote'));
 
     const small = await load('small');
     check('small gear with a long hub', good(small), small);
@@ -174,6 +176,18 @@ run(async check => {
     check('two lattices with layers', /layers, ends/.test(nested) && !/NaN/.test(nested), deep + nested);
   }
 
+  if (wants(4)) {
+    // Gears of C and H only: C pairs that lost their clashing H sit in the corners between layers and are stretched the most. The Morse limit is 21.8 %.
+    for (const [name, most] of [
+      ['lantern', 0.14],
+      ['crown', 0.12],
+      ['sprocket', 0.07]
+    ]) {
+      await load(name);
+      const worst = await page.evaluate(() => Math.max(...M.measure(sys, rel.X).stretch));
+      check(`${name}, largest stretch below ${most}`, worst < most, worst.toFixed(3));
+    }
+  }
   if (wants(3)) {
     // Screws with one or two starts have ends and layers like everything else.
     await page.click('[data-cell="rod 100"]');
