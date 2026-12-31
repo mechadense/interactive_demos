@@ -1,5 +1,7 @@
 /* The small file format for a drawing with its settings. Everything on the page can be computed again from it, so it holds no relaxed positions.
-   JSON, a few kilobytes. Unknown entries are ignored, so later versions can add some. A file with less is filled up with the usual settings.
+   JSON, a few kilobytes. A file with less is filled up with the usual settings. Every later version of the tool must still open the files of this one.
+   Unknown entries are ignored. A later version that adds an entry which changes the part must also write needs: its version number, in every drawing that uses this
+   entry. A tool with a lower number then says that the file is newer, and does not show a wrong part. Example: a stripe with more teeth on the outside than inside.
 
      format   "strained-ring", version 2
      crystal  C, Si or Ge                 rod      direction along the rod: 110, 100 or 111
@@ -28,6 +30,7 @@
 const Design = (() => {
   const M = typeof Model === 'undefined' ? require('./model.js') : Model,
     FORMAT = 'strained-ring',
+    VERSION = 2,
     whole = v => Number.isInteger(v) && Math.abs(v) < 1e4,
     LENGTH = ['turns', 'starts', 'slices'],
     RINGS = ['rod', 'sheet', 'steps'];
@@ -139,7 +142,13 @@ const Design = (() => {
   }
   const partOf = (o, known) =>
     known.includes(o?.part) ? { part: o.part, teeth: whole(o.teeth) ? o.teeth : 0, gap: +o.gap || 0, cut: !!o.cut } : null;
+  // Files of a later version that this one would show wrongly. Checked before everything else, because they may also have a crystal or rule unknown here.
+  const isNewer = o => o?.needs > VERSION,
+    checkNeeds = o => {
+      if (isNewer(o)) throw Object.assign(new Error('newer version'), { newer: true });
+    };
   function unpack(o) {
+    checkNeeds(o);
     const dirs = M.DIRS[o?.rod],
       outward = dirs ? dirs.out.findIndex(v => v.join() === [].concat(o.out).join()) : -1;
     if (
@@ -199,29 +208,34 @@ const Design = (() => {
       }
     };
   }
-  const text = o => JSON.stringify({ format: FORMAT, version: 2, ...o }, null, 1) + '\n';
+  const text = o => JSON.stringify({ format: FORMAT, version: VERSION, ...o }, null, 1) + '\n';
   // Gives { one } or { A, B }. Throws if the text is something else.
   function read(t) {
     const o = JSON.parse(t);
     if (o.format !== FORMAT || !(o.version >= 1)) throw new Error('another format');
+    checkNeeds(o);
     return o.A && o.B ? { A: unpack(o.A), B: unpack(o.B), gap: Math.min(3, Math.max(0, +o.gap || 0)) } : { one: unpack(o) };
   }
   /* Many drawings in one file: { format: "strained-ring-collection", version, drawings: [{ name, picture, drawing }] }. drawing is what a single file holds.
-     A file with one drawing or a pair counts too. Entries that cannot be read are left out and counted. */
+     A file with one drawing or a pair counts too. Entries that cannot be read are left out and counted, those of a later version separately. */
   const COLLECTION = FORMAT + '-collection';
   function readMany(t) {
     const o = JSON.parse(t),
       list = o.format === COLLECTION ? [].concat(o.drawings || []) : o.A && o.B ? [{ drawing: o.A }, { drawing: o.B }] : [{ drawing: o }];
     if (o.format !== COLLECTION && o.format !== FORMAT) throw new Error('another format');
+    let newer = 0;
     const good = list.filter(e => {
       try {
+        checkNeeds(o);
         return unpack(e.drawing);
-      } catch {
+      } catch (error) {
+        if (error.newer) newer++;
         return false;
       }
     });
     return {
-      bad: list.length - good.length,
+      bad: list.length - good.length - newer,
+      newer,
       list: good.map(({ name, picture, drawing }) => ({
         name: String(name || '').slice(0, 80),
         picture: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(picture) ? picture : '',
@@ -229,7 +243,7 @@ const Design = (() => {
       }))
     };
   }
-  const writeMany = list => JSON.stringify({ format: COLLECTION, version: 2, drawings: list }, null, 1) + '\n';
+  const writeMany = list => JSON.stringify({ format: COLLECTION, version: VERSION, drawings: list }, null, 1) + '\n';
   return {
     pack,
     unpack,

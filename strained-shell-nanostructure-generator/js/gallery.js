@@ -112,7 +112,8 @@
       known = new Set(list.map(same));
     let added = 0,
       twice = 0,
-      bad = 0;
+      bad = 0,
+      newer = 0;
     for (const t of texts) {
       let o;
       try {
@@ -122,6 +123,7 @@
         continue;
       }
       bad += o.bad;
+      newer += o.newer;
       for (const e of o.list) {
         e.name ||= `Model ${list.length + 1}`;
         if (known.has(same(e))) {
@@ -135,7 +137,9 @@
     }
     if (added && !store(list)) return;
     fill();
-    say(`${added} added${twice ? `, ${twice} already there` : ''}${bad ? `, ${bad} not readable` : ''}.`);
+    say(
+      `${added} added${twice ? `, ${twice} already there` : ''}${newer ? `, ${newer} made for a newer version of this tool` : ''}${bad ? `, ${bad} not readable` : ''}.`
+    );
   };
 
   function fill() {
