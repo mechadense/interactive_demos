@@ -62,6 +62,13 @@ run(async check => {
   await page.waitForTimeout(500);
   const again = await page.evaluate(() => JSON.stringify(Design.pack(designNow())));
   check('it opens as it was', again === kept, again.slice(0, 300) + kept.slice(0, 300));
+  await page.goto(page.url().split('#')[0]);
+  await page.goto(page.url().split('#')[0] + '#110-lantern');
+  await page.reload();
+  await page.waitForFunction(() => typeof sys !== 'undefined' && sys);
+  await page.waitForTimeout(500);
+  const linked = await page.evaluate(() => [dir, shape, !!$('relaxedFig').offsetParent, scrollY > 0].join());
+  check('a link opens an example', linked === '110,lantern,true,true', linked);
   check('no script errors', !errors.length, errors.join('\n'));
   await browser.close();
 });

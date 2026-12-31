@@ -873,5 +873,13 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       })
   );
   if (['', '#rings', '#pairs'].includes(location.hash)) addEventListener('load', () => setTimeout(() => scrollTo(0, 0))); // the browser would jump past the warning and the colour scale
-  if (location.hash !== '#rings') tab('pairs'); // the page starts with a pair of gears
+  // A link such as #110-year opens that example and shows its picture.
+  const [, d, name] = location.hash.match(/^#(110|100|111)-(\w+)$/) || [];
+  if (Object.hasOwn(EXAMPLES[d] || {}, name))
+    addEventListener('load', () => {
+      openExample(d, name);
+      document.querySelector('#relaxedFig [data-paint=el]').click(); // looks like the picture in the gallery
+      setTimeout(() => $('relaxedFig').scrollIntoView());
+    });
+  else if (location.hash !== '#rings') tab('pairs'); // the page starts with a pair of gears
 }
