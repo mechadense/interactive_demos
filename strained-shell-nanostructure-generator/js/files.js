@@ -183,8 +183,8 @@ function pick(input, use) {
     let o;
     try {
       o = Design.read(t);
-    } catch {
-      return toast('This file holds no drawing of this page.');
+    } catch (error) {
+      return toast(error.newer ? 'This file needs a newer version of this tool.' : 'This file holds no drawing of this page.');
     }
     use(o);
   });

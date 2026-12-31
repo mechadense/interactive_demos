@@ -13,6 +13,7 @@ They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev)
 | `node tests/crystals.js` | Lattices of different crystals in one gear |
 | `node tests/gallery.js` | Every example has a picture in the gallery, and a click loads it. Own drawings: keep, name, delete, download all, upload |
 | `node tests/files.js` | Every example goes into the small file format and back without loss, also with changed length, ends and second part. `0 3`, `1 3` and `2 3` run one third each. |
+| `node tests/oldfiles.js` | Drawings saved with version 2 of the file format (`saved-version-2.json`) still give the same parts, and files that need a later version are refused with a message. Never change the saved drawings, only add a file for each later version. |
 | `node tests/filling.js 0 4` (then 1 4, 2 4, 3 4) | The filling rule of the surface passivation adds atoms at empty sites, never replaces one of the drawing and leaves no clash. The same for the two rules with H only. |
 | `node tests/page.js` | Phone width, diagrams of the analyses, films of a break, saved drawings and pictures |
 | `node tests/touch.js` | Touch screens: a swipe over a 3D view scrolls the page until the view is tapped, then it turns the part |
