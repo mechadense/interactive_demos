@@ -70,6 +70,30 @@ const FOUR = (x, y) => {
     off = Math.abs(h - gap * Math.round(h / gap));
   return (z >= 0 && TWO(x, y)) || (z >= -25 && z <= -20) || (z < 0 && z > -20 && off <= 0.5 + Math.abs(z + 9.5) / 4 + 0.01);
 };
+/* The zero of the New Year card for 2027: three nested rings of 12, 10 and 8 slices per tooth with two pillars per tooth between each two, and teeth on both sides.
+   RINGS_AT: middle of the inner rings, RIM: half their thickness, LINES_AT: the transition lines, all in atom layers. The layers along the axis form terraces. */
+const RIM = 2.6,
+  RINGS_AT = [-18.5, -34.5],
+  LINES_AT = [-9.5, -26.5];
+const YEAR_RING = (x, y) => {
+  const z = Math.round(y / 0.89175),
+    h = Math.abs(Math.round(x / 1.2611)) / 2,
+    [mid, low] = RINGS_AT,
+    gap = z > LINES_AT[0] ? 6 : z > LINES_AT[1] ? 5 : 4;
+  if (z >= 0) return wedge(12, 9, 4, 8)(x, y);
+  if (RINGS_AT.some(c => Math.abs(z - c) < RIM)) return true;
+  if (z < low) return z >= low - RIM - 5 && h <= 1.5 + (z - (low - RIM - 5)) / 4 + 0.01;
+  // A pillar is narrow at the line and at its widest where it meets a ring.
+  const [line, top, bottom] = z > mid ? [LINES_AT[0], -3, mid + RIM] : [LINES_AT[1], mid - RIM, low + RIM],
+    wide = Math.max(1 + Math.abs(z - line) / 8, 3.2 - Math.max(0, Math.min(top - z, z - bottom)) / 2);
+  return Math.abs(h - gap * Math.round(h / gap)) <= wide + 0.01;
+};
+const upTo = most => (x, y) => Math.round(y / 0.89175) <= most;
+const TERRACES = [
+  [2, (x, y) => Math.abs(Math.round(y / 0.89175) - RINGS_AT[1]) < RIM],
+  [2, upTo(-16)],
+  [2, upTo(-1)]
+];
 // One piece without a gap: teeth on a ring of layers.
 const SOLID = (x, y) => wedge(12, 9, 4, 8)(x, y) || (y <= 0 && Math.round(y / 0.89175) >= -8);
 const TWIST = (x, y) => {
@@ -305,6 +329,21 @@ const EXAMPLES = {
       '100',
       false,
       [[2]]
+    ],
+    year: [
+      'Happy New Year 2027: three nested rings, terraces, germanium on silicon',
+      YEAR_RING,
+      'steps',
+      0,
+      18,
+      'swap',
+      12,
+      true,
+      '',
+      { line: LINES_AT[0], lost: 2, stack: 3, crystals: ['Ge', 'Si', 'Si'] },
+      '100',
+      false,
+      [...TERRACES, [4], ...[...TERRACES].reverse()]
     ],
     round: ['Round rack: teeth are closed rings', FLANK, 'sheet', 288, 0, 'swap', 8, true],
     ribs: ['One ring with three teeth', RIBS, 'rod', 288, 0, 'swap', 0, true],

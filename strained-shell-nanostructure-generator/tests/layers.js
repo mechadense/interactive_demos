@@ -177,11 +177,12 @@ run(async check => {
   }
 
   if (wants(4)) {
-    // Gears of C and H only: C pairs that lost their clashing H sit in the corners between layers and are stretched the most. The Morse limit is 21.8 %.
+    // The largest stretch of examples with layers. In gears of C and H only, C pairs that lost their clashing H sit in the corners between layers and are stretched the most. The Morse limit is 21.8 %.
     for (const [name, most] of [
       ['lantern', 0.14],
       ['crown', 0.12],
-      ['sprocket', 0.07]
+      ['sprocket', 0.07],
+      ['year', 0.08]
     ]) {
       await load(name);
       const worst = await page.evaluate(() => Math.max(...M.measure(sys, rel.X).stretch));
