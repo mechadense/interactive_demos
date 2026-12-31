@@ -49,7 +49,34 @@ function twoFingers(c, act) {
   for (const t of ['touchstart', 'touchmove']) c.addEventListener(t, e => e.touches.length > 1 && e.preventDefault(), { passive: false });
   return () => at.size > 1;
 }
+/* Touch screens: at first a swipe up or down over a 3D view scrolls the page. After a tap on the view every swipe turns the part, until a tap elsewhere. */
+let freeView = null;
+function setFree(c) {
+  freeView?.parentElement.classList.remove('free');
+  freeView = c;
+  c?.parentElement.classList.add('free');
+}
+function tapToTurn(c) {
+  const hint = document.createElement('span');
+  hint.className = 'tapHint';
+  hint.textContent = 'Tap to turn freely';
+  c.parentElement.append(hint);
+  c.parentElement.classList.add('tappable');
+}
+{
+  let from = null;
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') from = e.isPrimary ? [e.clientX, e.clientY] : null; // a second finger makes it no tap
+  });
+  document.addEventListener('pointercancel', () => (from = null));
+  document.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'touch' || !from) return;
+    if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 10) setFree(e.target.closest('.tappable')?.querySelector('canvas') || null);
+    from = null;
+  });
+}
 for (const [n] of NAMES) {
+  tapToTurn($(n));
   const c = $(n),
     two = twoFingers(c, (dx, dy, k) =>
       withCam(n, () => {

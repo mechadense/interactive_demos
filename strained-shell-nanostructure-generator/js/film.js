@@ -189,11 +189,17 @@
   {
     const c = $('film');
     let last = null;
+    tapToTurn(c);
+    const two = twoFingers(c, (dx, dy, k) => {
+      near = Math.max(0.5, Math.min(8, near * k));
+      filmSoon();
+    });
     c.addEventListener('pointerdown', e => {
       last = [e.clientX, e.clientY];
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', e => {
+      if (two()) last = null;
       if (!last) return;
       const dx = (e.clientX - last[0]) * 0.008,
         dy = (e.clientY - last[1]) * 0.008;
