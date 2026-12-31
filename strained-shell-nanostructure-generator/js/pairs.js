@@ -770,7 +770,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       shift = [shift[0] + dx / zoom, shift[1] + dy / zoom];
       draw();
     });
-    c.style.touchAction = 'pan-y';
+    tapToTurn(c);
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('dblclick', () => {
       zoom = 1;
