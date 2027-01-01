@@ -20,6 +20,35 @@ AGENTS.md         this file
   index.html      entry page of that demo
 ```
 
+## Working on an existing demo
+
+Bug fixes and new features are welcome, from people and from their AI agents.
+
+**What fits**
+- Bug fixes, better sources for numbers, and ideas listed in the demo's `IDEAS.md`.
+- For a larger feature, or an idea that is not listed, open an
+  [issue](https://github.com/mechadense/interactive_demos/issues) first and wait
+  for an answer before building it.
+
+**Pull requests**
+- One topic per pull request, in one demo's folder.
+- Say what changes for someone using the page. Add a screenshot if it looks different.
+- Say which AI model helped, if any, and what you checked yourself.
+- Lukas reviews and merges. Contributions come under the licenses of this repo.
+
+**Keep as it is**
+- Plain HTML, CSS and JavaScript: no build step, no libraries from other servers.
+- Credit line, license footer and third-party notes.
+- Plain, direct sentences. Graphics first, long explanations in folded sections.
+- Every number has a source, or is marked as an estimate.
+
+**Strained shell generator**
+- Read `IDEAS.md` for the vision and `tests/README.md` for the tests. Run the tests
+  that cover your change and name them in the pull request.
+- Files saved with earlier versions must still open and give the same part.
+- Renew the stored results of the examples (`--write`) only if the change is meant
+  to alter them, and say why.
+
 ## Adding a demo
 
 1. Create a new folder with a short lowercase name using hyphens, e.g.
