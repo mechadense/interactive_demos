@@ -140,6 +140,7 @@ function build() {
     trim: $('trim').checked
   };
   $('weakBox').hidden = $('patch').value !== 'swap';
+  explainPatch();
   $('trimBox').hidden = !tiers;
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
   sys = profile = cleaned.length > atomLimit() ? null : M.makeSystem(plan);
@@ -196,7 +197,7 @@ function build() {
                   : ' The stripes do not touch, so these are separate rings.'
                 : '') +
               (sys.swapped
-                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To prevent this, set "Surface passivation" to H only.${weakNote()}`
+                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To keep them, choose another "Surface passivation".${weakNote()}`
                 : '') +
               (sys.clashing
                 ? ` ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''} stay${sys.clashing > 1 ? '' : 's'}. ${whyStuck()}`
@@ -286,7 +287,7 @@ function build() {
    gives it its colour, el, pos in crystal axes. Bonds: ends = two atoms, bond = its number in the repeat or -1.
    A tube is endless, so it is cut at ±half. A flat strip is cut at its two ends as well.
    The cut is either even, right through the teeth, or keeps or drops whole repeats of the drawing. Atoms left with fewer than two bonds are dropped. If wanted, the open bonds are closed:
-   a missing atom between two or three others becomes O or N, all other open bonds get H. These atoms are placed, not relaxed. */
+   a missing atom between two or three others becomes O or N, all other open bonds get H. With "some C bond to each other" pairs of C close them where two H would clash. These atoms are placed, not relaxed. */
 let cutEven = null; // set while a part for the pairs section is made
 function assemble(Y, flat, half, sys) {
   const n = sys.atoms.length,
@@ -404,9 +405,9 @@ function assemble(Y, flat, half, sys) {
     const filled = new Map(),
       at = x => (live[x] && !H[x % n] ? els[x % n] : filled.get(x)),
       around = y => near(y).filter(z => at(z)),
-      onlyH = ['h', 'dimer', 'radical'].includes($('patch').value),
+      onlyH = ['dimer', 'radical'].includes($('patch').value),
       open = new Set(onlyH ? [] : [...gaps.keys()].filter(y => around(y).length > 1));
-    const spread = y => {
+    const search = y => {
       for (const z of near(y)) if (!at(z) && !H[z % n] && around(z).length > 1) open.add(z);
     };
     for (let k = 0; k < 20 * gaps.size && open.size; k++) {
@@ -418,22 +419,127 @@ function assemble(Y, flat, half, sys) {
       const swap = odd.filter(z => !live[z] && els[z % n] === 'C');
       for (const z of swap) filled.set(z, 'C');
       filled.set(y, swap.length === odd.length && l.length < 4 ? (l.length === 2 ? 'O' : 'N') : els[y % n]);
-      for (const z of swap) spread(z);
-      if (filled.get(y) === els[y % n]) spread(y);
+      for (const z of swap) search(z);
+      if (filled.get(y) === els[y % n]) search(y);
     }
+    const mul = (v, k) => add([0, 0, 0], v, k);
+    // Next to dimers the other H turn aside where they are too close to each other, as they do in the ring when it relaxes.
+    const spread = (placed, isH) => {
+      const own = placed.filter(v => v.hold),
+        cells = new Map(),
+        cell = p => p.map(v => Math.floor(v / 3)),
+        keep = v => {
+          const k = cell(v.p).join();
+          (cells.get(k) || cells.set(k, []).get(k)).push(v);
+        },
+        low = Math.min(...own.map(v => Math.abs(v.p[2]))) - 3;
+      own.forEach(keep);
+      for (let x = 0; x < all; x++) if (isH(x) && Math.abs(P[3 * x + 2]) > low) keep({ p: spot(x), x: near(x)[0] });
+      const pairs = own.flatMap(v => {
+        const [a, b, c] = cell(v.p),
+          l = [];
+        for (const i of [-1, 0, 1])
+          for (const j of [-1, 0, 1])
+            for (const k of [-1, 0, 1]) for (const w of cells.get([a + i, b + j, c + k].join()) || []) if (w.x !== v.x) l.push(w);
+        return l.length ? [[v, l]] : [];
+      });
+      for (let k = 0; k < 40; k++)
+        for (const [v, l] of pairs) {
+          let p = add(v.p, add(v.first, v.p, -1), 0.05);
+          for (const w of l) {
+            const d = add(p, w.p, -1),
+              far = Math.hypot(...d);
+            if (far < 1.95) p = add(p, d, (w.hold ? 0.5 : 1) * (1.95 / Math.max(far, 0.1) - 1));
+          }
+          v.p = add(v.hold, unit(add(p, v.hold, -1)), v.long);
+        }
+    };
+    /* As in the ring itself, two C that miss the same atom bond to each other in place of two clashing H, each C once at most. Those with the fewest choices come first.
+       Both move together by hand, because the ends are not relaxed. */
+    const pairUp = gaps => {
+      const mate = new Map(),
+        bound = new Set(sys.bonds.filter(b => b.dimer).flatMap(b => [b.i, b.j])),
+        ready = x => els[x % n] === 'C' && !mate.has(x) && !(bound.has(x % n) && near(x).some(z => live[z] && tied(x, z))),
+        tied = (x, z) => sys.bonds.some(b => b.dimer && ((b.i === x % n && b.j === z % n) || (b.j === x % n && b.i === z % n))),
+        rest = M.BOND.CC.r,
+        far = (a, b) => Math.hypot(...add(spot(a), spot(b), -1));
+      const choice = new Map(); // the partners each C could have
+      for (const l of gaps.values())
+        for (const a of l)
+          for (const b of l)
+            if (a !== b && ready(a) && ready(b) && !near(a).includes(b) && far(a, b) < 1.9 * rest)
+              (choice.get(a) || choice.set(a, new Set()).get(a)).add(b);
+      const drop = x => {
+        for (const z of choice.get(x) || []) choice.get(z)?.delete(x);
+        choice.delete(x);
+      };
+      for (;;) {
+        let a = null,
+          few = Infinity;
+        for (const [x, l] of choice)
+          if (l.size && l.size < few) {
+            a = x;
+            few = l.size;
+          }
+        if (a === null) break;
+        const b = [...choice.get(a)].sort((p, q) => choice.get(p).size - choice.get(q).size || far(a, p) - far(a, q))[0];
+        mate.set(a, b).set(b, a);
+        drop(a);
+        drop(b);
+      }
+      // Springs along the bonds draw the pairs together. Only they and their neighbours give way, and the crystal below stays.
+      const soft = new Set([...mate.keys()].flatMap(a => [a, ...heavy(a)])),
+        home = new Map([...soft].map(a => [a, spot(a)])),
+        bonds = [...soft].flatMap(a =>
+          heavy(a)
+            .filter(b => !soft.has(b) || a < b)
+            .map(b => [a, b, far(a, b)])
+        );
+      for (const [a, b] of mate) if (a < b) bonds.push([a, b, 1.04 * rest]);
+      const move = (x, v) => v.forEach((d, q) => (P[3 * x + q] += d));
+      for (let k = 0; k < 60; k++) {
+        for (const [a, b, long] of bonds) {
+          const v = mul(unit(add(spot(b), spot(a), -1)), far(a, b) - long);
+          move(a, mul(v, soft.has(b) ? 0.5 : 1));
+          if (soft.has(b)) move(b, mul(v, -0.5));
+        }
+        for (const [a, p] of home) move(a, mul(add(p, spot(a), -1), 0.03));
+      }
+      for (const [a, p] of home) for (const h of near(a)) if (H[h % n]) move(h, add(spot(a), p, -1));
+      for (const [a, b] of mate) if (a < b) ties.push([a, b]);
+      return mate;
+    };
     const id = new Map(),
       put = (el, p, i) => all + extra.push({ el, p, host: i }) - 1,
       pair = el => (el < 'H' ? el + 'H' : 'H' + el),
       body = x => (live[x] ? x : id.get(x));
     for (const [y, el] of filled) id.set(y, put(el, spot(y), y % n));
-    const cap = (x, y) =>
-      ties.push([body(x), put('H', add(spot(x), unit(add(spot(y), spot(x), -1)), M.BOND[pair(real(at(x), x % n))].r), x % n)]);
-    for (const [y, l] of gaps) if (!filled.has(y)) for (const x of l) cap(x, y);
+    const mates = $('patch').value === 'dimer' ? pairUp(gaps) : new Map(),
+      one = $('patch').value === 'radical'; // of several H at the same empty place only one stays
+    const cap = (x, y) => {
+      const c = spot(x),
+        m = mates.get(x),
+        l = m === undefined ? [] : [...near(x).filter(z => live[z]), m].map(z => unit(add(spot(z), c, -1))),
+        way =
+          l.length === 3
+            ? mul(
+                l.reduce((a, b) => add(a, b)),
+                -1
+              )
+            : add(spot(y), c, -1); // a dimer pulls its C to the side, so the H turns away
+      const long = M.BOND[pair(real(at(x), x % n))].r,
+        p = add(c, unit(way), long);
+      ties.push([body(x), put('H', p, x % n)]);
+      Object.assign(extra.at(-1), { hold: c, first: p, long, x });
+    };
+    for (const [y, l] of gaps)
+      if (!filled.has(y)) for (const x of one ? l.slice(0, 1) : l) if (!mates.has(x) || !l.includes(mates.get(x))) cap(x, y);
     for (const [y, el] of filled)
       for (const z of near(y)) {
         if ((at(z) && live[z]) || (filled.has(z) && z > y)) ties.push([id.get(y), body(z)]);
         else if (!filled.has(z) && el === els[y % n]) cap(y, z);
       }
+    if ($('patch').value === 'dimer') spread(extra, x => H[x % n] && live[x - (x % n) + host[x % n]]);
     for (let k = 0; k < list.length; k++) for (let i = 0; i < n; i++) if (H[i]) live[k * n + i] = live[k * n + host[i]];
   }
   const number = new Int32Array(all + extra.length);

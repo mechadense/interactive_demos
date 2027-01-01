@@ -79,17 +79,25 @@ function stackPlan(plan) {
 let easing = 0,
   easeOn = false, // the ring itself is still moving
   easeOff = null; // stops it and shows what there is, or goes on
+// The bar stands under the picture it belongs to.
+let easeFor = 'relaxed';
+function seatEase(name = easeFor) {
+  easeFor = name;
+  const shown = $(name + 'Fig').hidden ? (name === 'flat' ? 'relaxed' : 'flat') : name,
+    place = $(shown + 'Fig').querySelector('.result');
+  if ($('easeRow').parentElement !== place) place.append($('easeRow'));
+}
 /* round: relaxes for a moment and gives the largest force left, or 0 at the end. show: draws the result. */
-function easeUp(what, atoms, first, round, show) {
+function easeUp(atoms, first, round, show) {
   const began = Date.now();
   let least = Math.max(first, 1e-3);
   const top = Math.log(least / 1e-3);
   const tell = word => {
-    $('easeTools').hidden = false;
+    $('easeBar').hidden = $('easeStop').hidden = false;
     $('easeBar').value = top ? 1 - Math.log(least / 1e-3) / top : 0;
     $('easeStop').textContent = word === 'Relaxing' ? 'Stop here' : 'Go on';
     $('busy').textContent =
-      `${word} ${what}: ${atoms.toLocaleString('en')} atoms, ${Math.round((Date.now() - began) / 1000)} s. Largest force left: ${Number((least * NEWTON).toPrecision(2))} nN, goal: 0.0016 nN`;
+      `Energy minimization. ${word === 'Relaxing' ? 'Relaxing' : 'Stopped:'} ${easeFor === 'relaxed' && $('relaxedFig').hidden ? 'the ring first, ' : ''}${atoms.toLocaleString('en')} atoms, ${Math.round((Date.now() - began) / 1000)} s. Largest force ${Number((least * NEWTON).toPrecision(2))} nN, goal 0.0016 nN`;
   };
   const go = () => {
     const left = round();
@@ -99,7 +107,7 @@ function easeUp(what, atoms, first, round, show) {
       return on();
     }
     easeOff = null;
-    $('easeTools').hidden = true;
+    $('easeBar').hidden = $('easeStop').hidden = true;
     $('busy').textContent = '';
     show(true);
   };
@@ -120,11 +128,11 @@ function easeUp(what, atoms, first, round, show) {
 function ease() {
   clearTimeout(easing);
   easeOff = null;
-  $('easeTools').hidden = true;
+  $('easeBar').hidden = $('easeStop').hidden = true;
+  seatEase('relaxed');
   if (!easeOn) return easeFlat();
   const s = sys;
   easeUp(
-    'the ring',
     s.atoms.length,
     rel.grad,
     () => {
@@ -145,6 +153,7 @@ function ease() {
       pullAll();
       followRing();
       legend();
+      if (ended && straight && sys.apart) makeFlat?.(); // made before some pairs got their H back
       if (ended) easeFlat();
     }
   );
@@ -153,14 +162,14 @@ function ease() {
 function easeFlat() {
   const own = straight;
   if (!own || own.done || easeOn || $('flatFig').hidden) return;
+  seatEase('flat');
   easeUp(
-    'the uncoiled version',
     own.S.atoms.length,
     own.grad,
     () => {
       if (own !== straight || $('flatFig').hidden) {
         if (own === straight) $('busy').textContent = '';
-        $('easeTools').hidden = true;
+        $('easeBar').hidden = $('easeStop').hidden = true;
         return null;
       }
       const next = M.relax(own.S, 20000, 250, own.X, own.memory);
@@ -168,6 +177,7 @@ function easeFlat() {
       return own.done || !next.iter ? 0 : own.grad;
     },
     () => {
+      if (own.done) seatEase('relaxed'); // what follows is about the ring
       if ($('flatFig').hidden) return void delete scenes.flat;
       scene('flat');
       infoFlat(scenes.flat.m);
@@ -206,6 +216,12 @@ const tightNote = () => {
 const leftOutNote = () =>
   (sys.dimers
     ? ` ${sys.dimers} pair${sys.dimers > 1 ? 's' : ''} of ${said('C')} bonded to each other in place of two clashing H.${rel.done ? tornDimers() : ''}`
+    : '') +
+  (sys.apart && sys.filled
+    ? ` Where such a bond would tear, ${sys.filled} ${said('O')} or ${said('N')} fill${sys.filled > 1 ? '' : 's'} the empty site between the two ${said('C')}.`
+    : '') +
+  (sys.kept
+    ? ` At ${sys.kept} place${sys.kept > 1 ? 's' : ''} an ${said('O')} or ${said('N')} would tear as well, so the H stay there.`
     : '') +
   (sys.radicals
     ? ` ${sys.radicals} clashing H left out, which leaves ${sys.radicals} open bond${sys.radicals > 1 ? 's' : ''} (radical${sys.radicals > 1 ? 's' : ''}).`

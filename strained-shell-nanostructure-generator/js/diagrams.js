@@ -165,6 +165,7 @@ function openWeakest() {
     }
   });
   clearTimeout(opening);
+  if (!lone && !withPush()) return morse(); // hidden
   if (lone) {
     const b = sys.bonds[q];
     shown = { b: b.par, s0: s[q], name: text(kind(b)), way: null };

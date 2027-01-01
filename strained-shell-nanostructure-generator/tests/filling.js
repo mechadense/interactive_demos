@@ -23,6 +23,8 @@ run(async check => {
         ([d, k, crystal, rule]) => {
           setMaterial(crystal);
           openExample(d, k);
+          // 'h' leaves every clash as it is. The page no longer offers this, here it is the part to compare with.
+          if (rule === 'h' && !$('patch').querySelector('[value=h]')) $('patch').add(new Option('h'));
           $('patch').value = rule;
           window.before = sys;
           update();

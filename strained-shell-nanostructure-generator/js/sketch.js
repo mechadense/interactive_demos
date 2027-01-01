@@ -30,6 +30,7 @@ const sketchSoon = () => {
 };
 // Left window: the own drawing, with everything outside the stripe kept but greyed out. Folded away: the stripe and its repeats.
 const sketch = () => {
+  place();
   sketchTo('sketch', false);
   if (part && $('tileBox').open) sketchTo('tiled', true);
 };
@@ -42,8 +43,17 @@ function sketchTo(id, repeats) {
     dotted = z * size();
   // The grid grows until it fills the picture. Lattices further out are drawn smaller and need more of it.
   if (dotted >= TINY)
-    widen((Math.hypot(w, h) / 2 / z + Math.hypot(...pan)) / size() / Math.min(1, ...lattices().map(s => Math.min(s.f, s.size))));
+    widen(
+      (Math.hypot(w, h) / 2 / z + Math.hypot(...pan)) /
+        size() /
+        Math.min(1, trueWidth(), ...lattices().map(s => Math.min(s.f * trueWidth(), s.size)))
+    );
   const X = p => [w / 2 + (p.g[0] * M.U - pan[0]) * z, h / 2 - (p.g[1] * M.U - pan[1]) * z],
+    // r along the ring and q outward, both in Å of the first lattice
+    at = (r, q) => {
+      const [x, y] = inSketch(r, q);
+      return [w / 2 + (x - pan[0]) * z, h / 2 - (y - pan[1]) * z];
+    },
     two = part?.vec.second,
     edges = [];
   document.querySelectorAll('[data-out]').forEach(b => b.setAttribute('aria-pressed', b.dataset.out == outward));
@@ -66,16 +76,15 @@ function sketchTo(id, repeats) {
   const right = part && unit(part.step),
     onRight = p =>
       part &&
-      Math.abs((p.g[0] * dot(right, RIGHT) + p.g[1] * dot(right, UP)) * M.U - (part.start + part.width) * Math.hypot(...part.step) * M.U) <
-        0.02;
+      Math.abs(
+        (p.g[0] * dot(right, RIGHT) + p.g[1] * dot(right, UP)) * M.U - sideways((part.start + part.width) * Math.hypot(...part.step) * M.U)
+      ) < 0.02;
   if (part) {
     // the stripe stays white, the rest is greyed out
-    const u = unit(M.OUT[outward]),
-      t = unit(part.step),
-      P = Math.hypot(...part.step) * M.U,
+    const P = Math.hypot(...part.step) * M.U,
       a = part.start * P,
       b = a + part.width * P,
-      at = (r, q) => [w / 2 + (r * dot(t, RIGHT) + q * dot(u, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(u, UP) - pan[1]) * z];
+      all = 150 / Math.min(1, trueWidth());
     g.fillStyle = repeats ? '#f3f5f8' : '#e4e7eb';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#fff';
@@ -88,11 +97,11 @@ function sketchTo(id, repeats) {
         end = 150 * s.side;
       for (const [lo, hi, ink] of s.index % 2 === 0
         ? [
-            [-150, 150, '#e4e7eb'],
+            [-all, all, '#e4e7eb'],
             [a, b, '#fff']
           ]
         : [
-            [-150, 150, '#fbeee2'],
+            [-all, all, '#fbeee2'],
             [a, b, '#fff8f1']
           ]) {
         g.fillStyle = ink;
@@ -179,7 +188,7 @@ function sketchTo(id, repeats) {
   if (back && part) {
     g.fillStyle = '#c9def2';
     const i = tiers.at + tiers.behind,
-      W = part.vec.map(v => v / M.U),
+      W = part.vec.map(v => (v / M.U) * trueWidth()),
       put = placer(stripeIn(i)),
       list = asLayer(i, () => [...back.values()].filter(v => inStripe(v.p)).map(v => put(v.p, M.layer(v.p, part.vec))));
     for (const c of list)
@@ -276,18 +285,13 @@ function sketchTo(id, repeats) {
     // In stripe mode the lines run from border to border. The repeats show them all the way.
     const P = part && !repeats ? Math.hypot(...part.step) * M.U : 0,
       side = part && dot(unit(part.step), RIGHT) * t[0] + dot(unit(part.step), UP) * t[1] < 0 ? -1 : 1,
-      ends = P ? [part.start * P, (part.start + part.width) * P].map(v => v * side) : [-150, 150];
+      ends = P ? [part.start * P, (part.start + part.width) * P].map(v => sideways(v) * side) : [-150, 150];
     for (const [i, q] of ends.entries())
       g[i ? 'lineTo' : 'moveTo'](w / 2 + (c[0] + q * t[0] - pan[0]) * z, h / 2 - (c[1] + q * t[1] - pan[1]) * z);
     g.stroke();
     g.setLineDash([]);
   }
-  for (const s of lattices())
-    drawBorder(g, s, !repeats, (r, q) => {
-      const t = unit(part.step),
-        o = unit(M.OUT[outward]);
-      return [w / 2 + (r * dot(t, RIGHT) + q * dot(o, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(o, UP) - pan[1]) * z];
-    });
+  for (const s of lattices()) drawBorder(g, s, !repeats, at);
   g.strokeStyle = '#0b4f8a';
   g.lineWidth = 2;
   for (const [p, q] of edges) {
@@ -296,21 +300,20 @@ function sketchTo(id, repeats) {
     g.lineTo(...q);
     g.stroke();
   } // stripe borders on top of the drawing
-  // Every lattice has its number at the border: 0 for the primary one, positive outward, negative inward. A dot marks the chosen line.
+  // Every lattice has its number at the border: 0 for the primary one, positive outward, negative inward. The filled one is active. A dot marks the chosen line.
   if (lattices().length && !repeats) {
-    const o = unit(M.OUT[outward]),
-      t = unit(part.step),
-      r = part.start * Math.hypot(...part.step) * M.U,
-      at = q => [w / 2 + (r * dot(t, RIGHT) + q * dot(o, RIGHT) - pan[0]) * z, h / 2 - (r * dot(t, UP) + q * dot(o, UP) - pan[1]) * z];
+    const r = part.start * Math.hypot(...part.step) * M.U;
+    marks = [];
     g.font = '15px Literata,serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const i of [0, ...lattices().map(q => q.index)]) {
       const [low, top] = edgesOf(i),
-        [x, y] = at(Number.isFinite(low) && Number.isFinite(top) ? (low + top) / 2 : Number.isFinite(low) ? low + 26 / z : top - 26 / z);
+        [x, y] = at(r, Number.isFinite(low) && Number.isFinite(top) ? (low + top) / 2 : Number.isFinite(low) ? low + 26 / z : top - 26 / z);
+      marks.push({ i, x, y });
       g.beginPath();
       g.arc(x, y, 12, 0, 7);
-      const on = i === ($('mixed').hidden ? 0 : active);
+      const on = i === active;
       g.fillStyle = on ? '#0b4f8a' : '#fff';
       g.fill();
       g.strokeStyle = '#0b4f8a';
@@ -322,7 +325,7 @@ function sketchTo(id, repeats) {
     const chosen = lattices().find(q => q.index == $('lineAt').value);
     if (chosen && lattices().length > 1) {
       g.beginPath();
-      g.arc(...at(heightOf(chosen)), 6, 0, 7);
+      g.arc(...at(r, heightOf(chosen)), 6, 0, 7);
       g.fillStyle = '#0b4f8a';
       g.fill();
     }
@@ -660,6 +663,7 @@ function setPrimary(to, was) {
 function makePrimary(d) {
   if (!d) return;
   refit = true;
+  active -= d; // the same lattice stays active under its new number
   moveLines(() => {}, { d, keep: true });
 }
 const copyLines = l => ({
@@ -751,7 +755,8 @@ const ideal = (main, way) => {
   return nearestGap((main / M.U - (radius() * (1 - share)) / (1 + share)) * Math.hypot(...M.OUT[outward]));
 };
 const middle = list => (list.length ? (list.reduce((t, p) => t + dot(p, unit(M.OUT[outward])), 0) / list.length) * M.U : 0);
-let placedFor = '';
+let placedFor = '',
+  marks = []; // where the numbers of the lattices are in the picture
 // The numbers of the lattices are those of the open layer.
 const inOpen = a => !sys.block || sys.layers[a.tier] === tiers.at;
 let reaches = {},
@@ -811,26 +816,39 @@ function place() {
   // where every site is drawn, and which lattice it belongs to (null for the first)
   const s = part?.vec.second,
     all = lattices(),
-    key = s ? [dir, outward, s.mid, ...all.map(q => [q.index, q.line, q.f, q.base, q.size])].join() : dir;
+    key = s ? [dir, outward, s.mid, ...all.map(q => [q.index, q.line, q.f, q.base, q.size]), trueWidth()].join() : dir;
   if (key === placedFor) return;
   placedFor = key;
   const put = placer(part?.vec);
   for (const p of [...FIELD, ...LINKS.flat()]) {
     p.two = s ? M.layer(p, part.vec) : null;
-    p.g = p.two ? put(p, p.two, p.f) : p.f;
+    p.g = put(p, p.two, p.f);
   }
 }
-// Along the ring every lattice is stretched so that all teeth are equally wide. Heights are those of its own crystal. Gives the place in quarters of the cell.
+// The active lattice keeps its true width in the sketch. This is how much narrower it is than the first one.
+const trueWidth = () => (lattices().length ? shareOf(active) : 1),
+  // A length along the ring in Å of the first lattice, as it is drawn: scaled about the middle of the stripe.
+  sideways = r => {
+    const mid = part?.vec.second ? part.vec.second.mid * Math.hypot(...part.step) * M.U : 0;
+    return mid + (r - mid) * trueWidth();
+  },
+  inSketch = (r, q) => {
+    const t = unit(part.step),
+      o = unit(M.OUT[outward]);
+    return [RIGHT, UP].map(e => sideways(r) * dot(t, e) + q * dot(o, e));
+  };
+// Along the ring every lattice is stretched or squeezed so that all teeth are as wide as those of the active one. Heights are those of its own crystal. Gives the place in quarters of the cell.
 function placer(vec) {
-  const s = vec?.second,
+  const s = vec?.second || part?.vec.second,
+    k = trueWidth(),
     per = v => v / M.U,
     t = s && flat(unit(s.step)).map(per),
     o = s && flat(unit(M.OUT[outward])).map(per),
     mid = s && flat(s.step.map(v => v * s.mid)).reduce((d, v, i) => d + per(v) * t[i], 0);
   return (p, q, f = flat(p).map(per)) => {
-    if (!q) return f;
-    const more = (q.f - 1) * (f[0] * t[0] + f[1] * t[1] - mid),
-      rise = M.tall(p, q) - (f[0] * o[0] + f[1] * o[1]);
+    if (!q && (!s || k === 1)) return f;
+    const more = ((q ? q.f : 1) * k - 1) * (f[0] * t[0] + f[1] * t[1] - mid),
+      rise = q ? M.tall(p, q) - (f[0] * o[0] + f[1] * o[1]) : 0;
     return f.map((v, i) => v + more * t[i] + rise * o[i]);
   };
 }
@@ -841,7 +859,7 @@ function between(g, X, look, z, dotted, repeats) {
   const s = part.vec.second,
     t = unit(part.step),
     x = unit(M.AXIS),
-    W = Math.hypot(...part.vec) * M.U * z,
+    W = Math.hypot(...part.vec) * M.U * z * trueWidth(),
     mid = s.mid * Math.hypot(...part.step) * M.U,
     main = sys && !stale ? sys.cx - sys.dR : null;
   const spot = p => {
@@ -886,7 +904,7 @@ function drawBorder(g, s, short, at) {
     W = P * s.w,
     mid = s.mid * P,
     y = heightOf(s),
-    far = short ? W / 2 : 150,
+    far = short ? W / 2 : 150 / Math.min(1, trueWidth()),
     own = M.drift(s).less;
   if (sys && !stale && fiberInside(s.index)) {
     const v = fiberAt(s.index);
@@ -1049,9 +1067,8 @@ function fitSketch() {
       return f ? f.g.map(v => v * M.U) : flat(p);
     });
   if (part) {
-    const t = unit(part.step),
-      P = Math.hypot(...part.step) * M.U;
-    for (const k of [part.start, part.start + part.width]) box.push([k * P * dot(t, RIGHT), k * P * dot(t, UP)]);
+    const P = Math.hypot(...part.step) * M.U;
+    for (const k of [part.start, part.start + part.width]) box.push(inSketch(k * P, 0));
   }
   for (const s of lattices()) {
     const o = unit(M.OUT[outward]),
@@ -1071,7 +1088,7 @@ function fitSketch() {
 const TOOLS = ['pen', 'rub', 'flip', 'hand'],
   mode = () => TOOLS.find(i => $(i).getAttribute('aria-pressed') === 'true');
 let element = 'C',
-  active = 0, // the lattice whose crystal the element buttons show
+  active = 0, // the lattice drawn at its true width, whose crystal the element buttons show
   touched = new Set(); // flip changes each site once per stroke: empty or another element becomes the chosen one, the chosen one becomes empty
 const put = f => {
   if (part && mouse?.[2] === 'tiled') f = column(f).split(',').map(Number); // a repeat stands for its site in the stripe
@@ -1173,6 +1190,9 @@ for (const c of [$('sketch'), $('tiled')]) {
       return;
     }
     $('toast').hidden = true;
+    const [x, y] = spot(e),
+      mark = c.id === 'sketch' && lattices().length && marks.find(m => Math.hypot(m.x - x, m.y - y) < 13);
+    if (mark) return activate(mark.i);
     // A click into another crystal first switches to it.
     const there = placeUnder(spot(e));
     if (!erase() && !fitsActive(there)) {
@@ -1287,7 +1307,7 @@ for (const c of [$('sketch'), $('tiled')]) {
   };
   $('lineAt').onchange = () => {
     showLines();
-    sketch();
+    activate(+$('lineAt').value); // the lattice beyond that line
   };
   $('stepRow').addEventListener('click', e => {
     const b = e.target.closest('[data-line]');

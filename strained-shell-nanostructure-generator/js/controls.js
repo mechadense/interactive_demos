@@ -8,6 +8,7 @@ const update = () => {
       updating = false;
       build();
       followRing();
+      if (!$('rings').hidden) showAddress(ringsAddress());
       legend();
     });
   }
@@ -16,10 +17,10 @@ for (const id of ['wrap', 'width', 'starts', 'shown', 'repeats', 'patch', 'clash
   $(id).addEventListener('input', update);
 for (const id of ['colour', 'temp'])
   $(id).addEventListener('input', () => {
+    holdAll(); // first, so that the badge knows what is still to come
+    pullAll();
     paintAll();
     legend();
-    holdAll();
-    pullAll();
     holdMate();
     holdStraight();
     openWeakest();
