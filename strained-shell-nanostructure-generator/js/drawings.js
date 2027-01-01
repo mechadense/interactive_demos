@@ -770,7 +770,8 @@ function settle(ring) {
   for (const x of ring?.atoms || [])
     if (x.p) {
       const v = sites.get(column(x.p));
-      if (v && v.el !== x.role) sites.set(column(x.p), { ...v, el: x.role });
+      const el = M.asDrawnAt(x.role, x.p, M.layer(x.p, ring.lattices));
+      if (v && v.el !== el) sites.set(column(x.p), { ...v, el });
     }
   if (part)
     for (const [k, v] of sites)
@@ -1022,8 +1023,9 @@ function setMaterial(name) {
 // Element buttons for the crystal of the active lattice.
 function showElements() {
   const own = crystalOf(active),
-    called = M.MATERIALS[own].names,
+    called = { ...M.MATERIALS[own].names, ...(own === 'SiC' ? { C: 'C, Si', N: 'N, P', O: 'O, S' } : {}) },
     text = ['C', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
+      .filter(e => e !== M.MATERIALS[own].pair)
       .map(
         (e, i) =>
           `<button data-el="${e}"${i > 2 ? ` class="odd" title="${i > 6 ? `Sparse ${called[e]} in ${CRYSTAL[own]}, keeps four bonds` : `${called[e]} fits the bond lengths of ${CRYSTAL[own]} less well`}"` : ''} aria-pressed="${e === element}"><i style="background:${css(LOOKS[own][e])}"></i>${called[e]}</button>`
@@ -1034,13 +1036,27 @@ function showElements() {
 // The own atom, N or O of all crystals in the part, such as Ge/Si.
 const said = el => {
   const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a);
-  return [...new Set(all.map(i => crystalOf(i)))].map(c => M.MATERIALS[c].names[el]).join('/');
+  return [...new Set(all.map(i => crystalOf(i)).flatMap(kinds))].map(c => M.MATERIALS[c].names[el]).join('/');
 };
 // Chosen N and O type atoms for the surface of each crystal. Choices for crystals outside the part are kept.
 let adds = structuredClone(Design.USUAL);
-const crystalsHere = () => [...new Set(crystalsNow().flatMap(l => Object.values(l)))],
+// Silicon carbide has the sites of two crystals: its C takes what diamond takes, its Si what silicon takes.
+const kinds = c => (c === 'SiC' ? ['C', 'Si'] : [c]),
+  crystalsHere = () => [
+    ...new Set(
+      crystalsNow()
+        .flatMap(l => Object.values(l))
+        .flatMap(kinds)
+    )
+  ],
   // The same for the atoms that the page places by itself: the chosen ones of all crystals in the part.
   filler = el => [...new Set(crystalsHere().map(c => adds[c]?.[el] || M.MATERIALS[c].names[el]))].join('/'),
+  // Chosen halogens, each with how much farther apart two of them clash than two H.
+  halogens = () =>
+    filler('H')
+      .split('/')
+      .filter(e => e !== 'H')
+      .map(e => [e, M.WALLS[M.MATERIALS.C.letter(e).repeat(2)].near]),
   // What differs from the usual choice, for files.
   addedNow = () => {
     const list = crystalsHere().filter(c => adds[c] && Object.keys(adds[c]).some(k => adds[c][k] !== Design.USUAL[c][k]));
@@ -1067,20 +1083,22 @@ function drawnOthers(turn) {
   eachOther(t => Object.assign(t, all(t)));
   return n;
 }
-// One line for each crystal in the part. Diamond only takes N and O, so there only H or F is a choice.
+// One line for each crystal in the part. Diamond only takes N and O, so there only H or a halogen is a choice.
 function showAdds(ready) {
   const here = crystalsHere(),
+    alone = new Set(crystalsNow().flatMap(l => Object.values(l))),
     list = here.filter(c => adds[c]),
     text = list
       .map(
         c =>
-          `<span>${CRYSTAL[c][0].toUpperCase() + CRYSTAL[c].slice(1)}</span>` +
+          `<span>${alone.has(c) ? CRYSTAL[c][0].toUpperCase() + CRYSTAL[c].slice(1) : c + ' in SiC'}</span>` +
           Object.entries(Design.CHOICE)
             .map(
               ([k, l]) =>
                 `<label${k === 'H' ? '' : ' class="heavier"'}>${{ H: 'Hydro-halo', N: 'Pnicto', O: 'Chalco' }[k]}${
                   adds[c][k]
                     ? `<select data-filler="${c} ${k}">${l
+                        .filter(e => Design.takes(c, e))
                         .map(e => `<option${e === adds[c][k] ? ' selected' : ''} value="${e}">${e}</option>`)
                         .join('')}</select>`
                     : ` <b>${k}</b>`
@@ -1093,6 +1111,10 @@ function showAdds(ready) {
     heavier = list.filter(c => c !== 'C');
   $('adds').hidden = mode === 'none';
   $('adds').classList.toggle('onlyH', mode === 'radical');
+  const big = here.includes('C') && ['Cl', 'Br'].includes(adds.C.H) ? adds.C.H : '';
+  $('bigTip').hidden = !big || mode === 'none';
+  $('bigTip').textContent =
+    `${big} is very large on C. Measured diamond surfaces were never fully covered with it, so a closed layer as shown here is doubtful.`;
   $('addsToo').hidden = mode === 'radical' || !heavier.length;
   $('addsToo').textContent = `Suggested: ${heavier.map(c => `${Design.USUAL[c].N} and ${Design.USUAL[c].O} in ${CRYSTAL[c]}`).join(', ')}.`;
   const drawn = ['none', 'radical'].includes(mode) || !ready ? 0 : drawnOthers();
@@ -1103,6 +1125,8 @@ function showAdds(ready) {
 /* Drawn atoms when a lattice becomes another crystal. The own atom and its two best replacements become those of the new crystal, all others stay the elements they are.
    N and P of diamond both become P in silicon, and that P becomes N in diamond. Then only undo leads back. was: crystals of the lattices of every layer before the change. */
 let turnedText = '';
+// The element a drawn letter stands for. In silicon carbide it depends on the site.
+const called = (m, el) => (m.pair && 'NO'.includes(el) ? { N: 'N/P', O: 'O/S' }[el] : m.names[el]);
 const role = (el, from, to) => ('CNO'.includes(el) ? el : to.letter(from.names[el]));
 function convert(was) {
   const seen = new Map();
@@ -1115,7 +1139,7 @@ function convert(was) {
           [from, to] = [M.MATERIALS[old[i] ?? crystalOf(i)], M.MATERIALS[crystalOf(i)]];
         if (from === to) return [k, v];
         const el = role(v.el, from, to);
-        if (v.el !== 'C') seen.set([i, v.el].join(), { from: from.names[v.el], to: to.names[el], back: role(el, to, from) === v.el });
+        if (v.el !== 'C') seen.set([i, v.el].join(), { from: called(from, v.el), to: called(to, el), back: role(el, to, from) === v.el });
         return [k, { ...v, el }];
       })
     );
@@ -1150,7 +1174,7 @@ function explainPatch(ready) {
     fill: `Clashing ${filler('H')} go, ${filler('O')} or ${filler('N')} fills the empty site there.`,
     dimer: `Clashing ${filler('H')} go, some ${said('C')} bond to each other. Where that would tear, the ${filler('H')} stay. ${filler('O')} or ${filler('N')} only as the last resort.`,
     radical: `Clashing ${filler('H')} go, radicals stay.`,
-    none: 'No H or F, all open bonds stay.'
+    none: 'No H or halogen, all open bonds stay.'
   };
   $('patchSays').textContent = t[$('patch').value] || '';
   $('weakPair').textContent = `${filler('O')}–${filler('O')} and ${filler('N')}–${filler('O')}`;

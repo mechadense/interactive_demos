@@ -62,7 +62,8 @@ function poses(name) {
 }
 const moved = ({ m, o }, p) => m.map((r, i) => dot(r, p) + o[i]);
 // Size in Å and depth in kcal/mol of the van der Waals force between two parts.
-const touchOf = el => (el === 'H' ? [1.4, 0.04] : el === 'F' ? [1.65, 0.06] : [VDWS[mat][el], 0.1]);
+const touchOf = el =>
+  el === 'H' ? [1.4, 0.04] : el === 'F' ? [1.65, 0.06] : M.isTip(el) ? [M.TIP[el].r, M.TIP[el].e] : [VDWS[mat][el], 0.1];
 // Atoms as rigid balls for mesh.js, in the ring frame F.
 function rigid(s, { u, e, n }) {
   const pos = new Float64Array(s.pos.length),

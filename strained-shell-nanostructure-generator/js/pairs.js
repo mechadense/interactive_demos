@@ -770,7 +770,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       shift = [shift[0] + dx / zoom, shift[1] + dy / zoom];
       draw();
     });
-    tapToTurn(c);
+    tapFirst(c);
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('dblclick', () => {
       zoom = 1;
@@ -871,7 +871,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
   if (['', '#rings', '#pairs'].includes(location.hash)) addEventListener('load', () => setTimeout(() => scrollTo(0, 0))); // the browser would jump past the warning and the colour scale
   // A link such as #110-year or #110-gear-Si opens that example and shows its picture.
   const exampleIn = hash => {
-    const [, d, name, crystal = 'C'] = hash.match(/^#(110|100|111)-(\w+?)(?:-(C|Si|Ge))?$/) || [];
+    const [, d, name, crystal = 'C'] = hash.match(/^#(110|100|111)-(\w+?)(?:-(C|SiC|Si|Ge))?$/) || [];
     return Object.hasOwn(EXAMPLES[d] || {}, name) && { d, name, crystal };
   };
   function follow({ d, name, crystal }) {

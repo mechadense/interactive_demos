@@ -123,7 +123,9 @@ function build() {
   $('cOut').textContent =
     clash.toFixed(1) +
     ' Å' +
-    (filler('H').includes('F') ? `, two F below ${(clash * M.WALLS.FF.near).toFixed(1)} Å` : '') +
+    halogens()
+      .map(([e, near]) => `, two ${e} below ${(clash * near).toFixed(1)} Å`)
+      .join('') +
     `, ${Math.round((100 * clash) / M.TOUCH)} % of the van der Waals distance`;
   $('clash').disabled = $('patch').value === 'none';
   $('wOut').textContent = `${width} step${width > 1 ? 's' : ''}, ${W.toFixed(1)} Å`;
@@ -313,6 +315,8 @@ function assemble(Y, flat, half, sys) {
   const els = sys.atoms.map(a => a.role ?? a.el), // letters of the crystal each atom belongs to
     real = (e, i) => (sys.atoms[i].p ? M.inFirst(e, M.layer(sys.atoms[i].p, sys.lattices)) : e),
     H = els.map(M.isTip),
+    kin = x => sys.atoms[x % els.length].home || 'C', // the crystal's own atom at this place
+    pure = x => els[x % els.length] === kin(x),
     P = new Float64Array(3 * all),
     host = els.map((e, i) => i),
     beside = els.map(() => []),
@@ -394,7 +398,7 @@ function assemble(Y, flat, half, sys) {
       const x = check.pop();
       if (!live[x]) continue;
       const l = heavy(x);
-      if (l.length < ($('single').checked && els[x % n] === 'C' ? 1 : 2)) {
+      if (l.length < ($('single').checked && pure(x) ? 1 : 2)) {
         live[x] = 0;
         dead.push(x);
         check.push(...l);
@@ -419,15 +423,15 @@ function assemble(Y, flat, half, sys) {
     for (let k = 0; k < 20 * gaps.size && open.size; k++) {
       const y = open.values().next().value,
         l = around(y),
-        odd = l.filter(z => at(z) !== 'C');
+        odd = l.filter(z => at(z) !== kin(z));
       open.delete(y);
       if (at(y)) continue;
-      const swap = odd.filter(z => !live[z] && els[z % n] === 'C');
-      for (const z of swap) filled.set(z, 'C');
+      const swap = odd.filter(z => !live[z] && pure(z));
+      for (const z of swap) filled.set(z, kin(z));
       filled.set(
         y,
         swap.length === odd.length && l.length < 4
-          ? M.given(adds, l.length === 2 ? 'O' : 'N', sys.atoms[y % n].p && M.layer(sys.atoms[y % n].p, sys.lattices))
+          ? M.given(adds, l.length === 2 ? 'O' : 'N', sys.atoms[y % n].p && M.layer(sys.atoms[y % n].p, sys.lattices), kin(y))
           : els[y % n]
       );
       for (const z of swap) search(z);
@@ -471,9 +475,9 @@ function assemble(Y, flat, half, sys) {
     const pairUp = gaps => {
       const mate = new Map(),
         bound = new Set(sys.bonds.filter(b => b.dimer).flatMap(b => [b.i, b.j])),
-        ready = x => els[x % n] === 'C' && !mate.has(x) && !(bound.has(x % n) && near(x).some(z => live[z] && tied(x, z))),
+        ready = x => pure(x) && !mate.has(x) && !(bound.has(x % n) && near(x).some(z => live[z] && tied(x, z))),
         tied = (x, z) => sys.bonds.some(b => b.dimer && ((b.i === x % n && b.j === z % n) || (b.j === x % n && b.i === z % n))),
-        rest = M.BOND.CC.r,
+        rest = M.BOND[M.MATERIALS[mat].host].r,
         far = (a, b) => Math.hypot(...add(spot(a), spot(b), -1));
       const choice = new Map(); // the partners each C could have
       for (const l of gaps.values())
@@ -540,7 +544,7 @@ function assemble(Y, flat, half, sys) {
             : add(spot(y), c, -1); // a dimer pulls its C to the side, so the H turns away
       const own = at(x),
         i = x % n,
-        tip = own === 'C' || 'XY'.includes(own) ? M.given(adds, 'H', sys.atoms[i].p && M.layer(sys.atoms[i].p, sys.lattices)) : 'H',
+        tip = own === 'C' || 'XY'.includes(own) ? M.given(adds, 'H', sys.atoms[i].p && M.layer(sys.atoms[i].p, sys.lattices), kin(i)) : 'H',
         long = M.BOND[[real(own, i), tip].sort().join('')].r,
         p = add(c, unit(way), long);
       ties.push([body(x), put(tip, p, x % n)]);
@@ -607,10 +611,16 @@ function warn() {
       `<b>Floppy chain.</b> ${n} atoms (pink circles) form chains: in the cross-section, neighbours in a row hang on two single bonds each. Such chains can hinge or flip between two shapes.`
     );
   const four = sys ? sys.atoms.filter(a => 'CXY'.includes(a.el)) : [],
-    guests = four.filter(a => a.role !== 'C');
+    guests = four.filter(a => a.role !== a.home);
   if (guests.length > 0.1 * four.length)
     t.push(
       `<b>Too many foreign atoms.</b> ${Math.round((100 * guests.length) / four.length)} % of the four-bonded atoms are ${[...new Set(guests.map(a => names[a.el]))].join(' and ')}. The rod still has the length of the ${CRYSTAL[mat]} crystal, so above about 10 % the result is no longer meaningful.`
+    );
+  const s = sys && rel.done ? M.measure(sys, rel.X).stretch : [],
+    off = s.length ? sys.bonds.filter((b, q) => s[q] > b.par.limit && [b.i, b.j].some(i => M.isTip(sys.atoms[i].el))) : [];
+  if (off.length)
+    t.push(
+      `<b>No room on the surface.</b> ${off.length} ${[...new Set(off.map(b => names[[b.i, b.j].map(i => sys.atoms[i].el).find(M.isTip)]))].join(' and ')} ${off.length > 1 ? 'were' : 'was'} pushed off while relaxing. Choose a smaller atom under "Hydro-halo", or "Pnicto-chalco, volume reducing".`
     );
   if (sys?.touching?.size)
     t.push(
@@ -627,10 +637,11 @@ function warn() {
   $('warn').innerHTML = t.join('<br>');
 }
 const VDWS = {
-  C: { C: 1.7, H: 1.2, F: 1.47, N: 1.55, O: 1.52, M: 1.8, Q: 1.8, V: 1.85, W: 1.9, X: 2.1, Y: 2.11 },
-  Si: { C: 2.1, H: 1.2, F: 1.47, N: 1.8, O: 1.8, M: 1.55, Q: 1.52, V: 1.85, W: 1.9, X: 1.7, Y: 2.11 },
-  Ge: { C: 2.11, H: 1.2, F: 1.47, N: 1.85, O: 1.9, M: 1.8, Q: 1.8, V: 1.55, W: 1.52, X: 1.7, Y: 2.1 }
+  C: { C: 1.7, H: 1.2, F: 1.47, L: 1.75, B: 1.85, I: 1.98, N: 1.55, O: 1.52, M: 1.8, Q: 1.8, V: 1.85, W: 1.9, X: 2.1, Y: 2.11 },
+  Si: { C: 2.1, H: 1.2, F: 1.47, L: 1.75, B: 1.85, I: 1.98, N: 1.8, O: 1.8, M: 1.55, Q: 1.52, V: 1.85, W: 1.9, X: 1.7, Y: 2.11 },
+  Ge: { C: 2.11, H: 1.2, F: 1.47, L: 1.75, B: 1.85, I: 1.98, N: 1.85, O: 1.9, M: 1.8, Q: 1.8, V: 1.55, W: 1.52, X: 1.7, Y: 2.1 }
 }; // van der Waals radii in Å (Bondi)
+VDWS.SiC = VDWS.C;
 // Balls and sticks for the graphics card. sys: the ring, s: its atoms as shown, held(q): barrier of bond q, hide: atoms to leave out.
 function dress(sys, s, held, hide, out = null) {
   // out: energy to pull each atom out

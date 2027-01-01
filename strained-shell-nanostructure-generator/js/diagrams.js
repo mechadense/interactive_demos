@@ -581,7 +581,7 @@ function followRing() {
   const s = scenes.relaxed.m.stretch;
   let top = 0;
   sys.bonds.forEach((b, q) => {
-    if (b.par === M.BOND.CC) top = Math.max(top, s[q]);
+    if (b.par === M.BOND[M.MATERIALS[mat].host]) top = Math.max(top, s[q]);
   });
   $('pull').value = Math.round(Math.sqrt(Math.min(FAR, top) / FAR) * 1000);
 }

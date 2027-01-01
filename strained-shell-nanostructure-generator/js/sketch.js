@@ -2,7 +2,11 @@
 // The sketch: painting, zoom, stripes and transition lines.
 const layer = p => ((Math.round((p[0] + p[1] + p[2] - 3 * M.sublattice(p)) / 4) % 3) + 3) % 3; // 0, 1, 2 = A, B, C
 // What a drawn atom really is, as a letter of the first lattice. The drawing of each lattice uses the letters of its own crystal, so its C, N and O fit in every crystal.
-const realEl = v => v && M.inFirst(v.el, part?.vec ? M.layer(v.p, part.vec) : null);
+const realEl = v => {
+  if (!v) return v;
+  const s = part?.vec ? M.layer(v.p, part.vec) : null;
+  return M.inFirst(M.inPlace(v.el, v.p, s), s);
+};
 // How near a place is to the viewer within one crystal slice: 0 = nearest. ⟨1 1 0⟩ has two heights, ⟨1 0 0⟩ four.
 const depthOf = p => {
   const long = dot(M.AXIS, M.AXIS),
@@ -118,9 +122,9 @@ function sketchTo(id, repeats) {
     for (const a of profile.atoms)
       if (a.p) {
         const k = column(a.p);
-        if (!el.has(k) || a.role !== 'C') el.set(k, a.el);
+        if (!el.has(k) || a.role !== a.home) el.set(k, a.el);
       }
-  if (!profile && !stale) for (const k of kept) el.set(k, 'C'); // too many atoms to compute, but the drawing itself is fine
+  if (!profile && !stale) for (const k of kept) el.set(k, realEl(own(k))); // too many atoms to compute, but the drawing itself is fine
   // What every visible site shows: here = inside the stripe, e = element in the ring or one of its repeats, v = own drawing.
   const seen = new Map(),
     look = p => {
@@ -182,7 +186,7 @@ function sketchTo(id, repeats) {
       if (!full.has(k)) full.set(k, []);
       full.get(k).push(o.ring);
     }
-    dots[o.v && !o.ring ? 3 : o.ring ? (o.ring === 'C' ? 1 : 2) : 0].push([p, at, o]);
+    dots[o.v && !o.ring ? 3 : o.ring ? (o.ring === 'C' || o.ring === M.MATERIALS[mat].pair ? 1 : 2) : 0].push([p, at, o]);
   }
   const back = tiers?.behind && drawingOf(tiers.at + tiers.behind); // the layer next to this one, muted
   if (back && part) {
@@ -1177,12 +1181,51 @@ const step = (from, to) => {
     changed();
   }
 };
+/* Two fingers on a 3D view or a sketch: moving them together pans, spreading them zooms. act gets the way of their middle in pixels, the factor of their distance and where their middle is.
+   Gives a function that tells whether two fingers are down. */
+function twoFingers(c, act) {
+  const at = new Map(),
+    middle = () => {
+      const [a, b] = [...at.values()];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1];
+    };
+  c.addEventListener('pointerdown', e => e.pointerType === 'touch' && at.set(e.pointerId, [e.clientX, e.clientY]));
+  c.addEventListener('pointermove', e => {
+    if (!at.has(e.pointerId)) return;
+    const was = at.size === 2 && middle();
+    at.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!was) return;
+    const now = middle();
+    act(now[0] - was[0], now[1] - was[1], now[2] / was[2], now);
+  });
+  for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => at.delete(e.pointerId));
+  // Otherwise the browser would scroll the page.
+  for (const t of ['touchstart', 'touchmove']) c.addEventListener(t, e => e.touches.length > 1 && e.preventDefault(), { passive: false });
+  return () => at.size > 1;
+}
 for (const c of [$('sketch'), $('tiled')]) {
   let last = null,
-    dragging = null;
-  const erase = () => mode() === 'rub';
+    dragging = null,
+    later = []; // what could be redone before the stroke
+  const two = twoFingers(c, (dx, dy, k, [x, y]) => {
+    const b = c.getBoundingClientRect();
+    movePan(-dx * perPixel(), dy * perPixel());
+    zoomSketch(1 / k, [x - b.left, y - b.top]);
+  });
+  const erase = () => mode() === 'rub',
+    scrolls = e => e.pointerType === 'touch' && freeView !== c; // see tapFirst
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => {
+    if (two()) {
+      // The first finger has already drawn something: take it back.
+      if (last) {
+        sites = past.pop();
+        future = later;
+      }
+      last = dragging = mouse = null;
+      return sketch();
+    }
+    if (scrolls(e)) return;
     c.setPointerCapture(e.pointerId);
     if (mode() === 'hand' || e.button > 0 || e.shiftKey) {
       e.preventDefault();
@@ -1199,6 +1242,7 @@ for (const c of [$('sketch'), $('tiled')]) {
       activate(latticeAt(there));
       return toast(`Now drawing in lattice ${numbered(active)}, ${CRYSTAL[crystalOf(active)]}.`);
     }
+    later = future;
     remember();
     touched = new Set();
     rubbing = erase();
@@ -1207,6 +1251,7 @@ for (const c of [$('sketch'), $('tiled')]) {
     sketch();
   });
   c.addEventListener('pointermove', e => {
+    if (scrolls(e) || (e.pointerType === 'touch' && !last && !dragging)) return;
     mouse = spot(e);
     if (dragging) {
       const k = perPixel();

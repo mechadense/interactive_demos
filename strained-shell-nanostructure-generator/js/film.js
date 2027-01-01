@@ -189,7 +189,7 @@
   {
     const c = $('film');
     let last = null;
-    tapToTurn(c);
+    tapFirst(c);
     const two = twoFingers(c, (dx, dy, k) => {
       near = Math.max(0.5, Math.min(8, near * k));
       filmSoon();

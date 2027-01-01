@@ -54,7 +54,7 @@ function info(name, m, rel) {
   }
   const H = b => M.isTip(sys.atoms[b.i].el) || M.isTip(sys.atoms[b.j].el),
     count = e => sys.atoms.filter(a => a.el === e).length,
-    heavy = sys.atoms.length - count('H') - count('F');
+    heavy = sys.atoms.filter(a => !M.isTip(a.el)).length;
   const rows = [
     ...(name === 'straight' ? [] : [['Neutral fiber', `⌀ ${(sys.R0 / 5).toFixed(2)} nm`]]),
     ['Bond stretch', `${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}`],
@@ -84,7 +84,7 @@ function info(name, m, rel) {
     rows.push(
       [
         'Per crystal slice',
-        ['C', 'H', 'F', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
+        ['C', ...Object.keys(M.TIP), 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
           .filter(count)
           .map(e => count(e) + ' ' + names[e])
           .join(', ')
@@ -435,7 +435,7 @@ const TIMES = [
   perc = s => (s * 100).toFixed(0).replace('-', '−') + ' %';
 // Constant pull: the lifetime follows from the stretch. Times that even an unstretched bond does not reach at this temperature get no mark.
 function stretchBar(T, narrow) {
-  const CC = M.BOND.CC,
+  const CC = M.BOND[M.MATERIALS[mat].host],
     alone = s => M.survival(CC, s, T),
     at = l => {
       let lo = 0,
@@ -459,7 +459,7 @@ function stretchBar(T, narrow) {
     s => bondColour(s, CC, alone(s)),
     [[CC.limit, 'Morse limit'], ...marks],
     [0, 0.1, 0.2, -0.05, 0.05, 0.15].map(s => [s, perc(s)]),
-    `${names.C}–${names.C} stretch` +
+    `${[...M.MATERIALS[mat].host].map(e => names[e]).join('–')} stretch` +
       (T
         ? narrow
           ? `, analysis 1, ${T} K${wrong(true)}`

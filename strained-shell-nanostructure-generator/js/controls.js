@@ -52,39 +52,18 @@ for (const id of ['colour', 'temp'])
 document.querySelectorAll('[data-what]').forEach(b => (b.onclick = () => choose(b.dataset.what)));
 $('face').onclick = faceView;
 $('crys').onclick = crystalView;
-/* Two fingers on a 3D view: moving them together pans, spreading them zooms. act gets the way of their middle in pixels and the factor of their distance.
-   Gives a function that tells whether two fingers are down. */
-function twoFingers(c, act) {
-  const at = new Map(),
-    middle = () => {
-      const [a, b] = [...at.values()];
-      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1];
-    };
-  c.addEventListener('pointerdown', e => e.pointerType === 'touch' && at.set(e.pointerId, [e.clientX, e.clientY]));
-  c.addEventListener('pointermove', e => {
-    if (!at.has(e.pointerId)) return;
-    const was = at.size === 2 && middle();
-    at.set(e.pointerId, [e.clientX, e.clientY]);
-    if (!was) return;
-    const now = middle();
-    act(now[0] - was[0], now[1] - was[1], now[2] / was[2]);
-  });
-  for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => at.delete(e.pointerId));
-  // Otherwise the browser would scroll the page.
-  for (const t of ['touchstart', 'touchmove']) c.addEventListener(t, e => e.touches.length > 1 && e.preventDefault(), { passive: false });
-  return () => at.size > 1;
-}
-/* Touch screens: at first a swipe up or down over a 3D view scrolls the page. After a tap on the view every swipe turns the part, until a tap elsewhere. */
+/* Touch screens: at first a swipe up or down over a 3D view or a sketch scrolls the page. After a tap on it every swipe turns the part or draws, until a tap elsewhere.
+   The tools of the sketch and the arrows in it leave this as it is. */
 let freeView = null;
 function setFree(c) {
   freeView?.parentElement.classList.remove('free');
   freeView = c;
   c?.parentElement.classList.add('free');
 }
-function tapToTurn(c) {
+function tapFirst(c, text = 'Tap to turn freely') {
   const hint = document.createElement('span');
   hint.className = 'tapHint';
-  hint.textContent = 'Tap to turn freely';
+  hint.textContent = text;
   c.parentElement.append(hint);
   c.parentElement.classList.add('tappable');
 }
@@ -96,12 +75,14 @@ function tapToTurn(c) {
   document.addEventListener('pointercancel', () => (from = null));
   document.addEventListener('pointerup', e => {
     if (e.pointerType !== 'touch' || !from) return;
-    if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 10) setFree(e.target.closest('.tappable')?.querySelector('canvas') || null);
+    if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 10 && !e.target.closest('#tools, #strip, #draw button'))
+      setFree(e.target.closest('.tappable')?.querySelector('canvas') || null);
     from = null;
   });
 }
+for (const n of ['sketch', 'tiled']) tapFirst($(n), 'Tap to draw and move');
 for (const [n] of NAMES) {
-  tapToTurn($(n));
+  tapFirst($(n));
   const c = $(n),
     two = twoFingers(c, (dx, dy, k) =>
       withCam(n, () => {
