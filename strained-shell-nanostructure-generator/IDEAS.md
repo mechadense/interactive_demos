@@ -44,14 +44,22 @@ gears, screws and pumps, drawn atom by atom.
   - Within the carbon group: tin, and the pairs GeSi, GeC, SnGe, SnSi and SnC.
   - Other stacking: hexagonal diamond (lonsdaleite), hexagonal silicon, wurtzite
     forms, and the 4H, 6H and 15R forms of silicon carbide.
+- **Better lifetime estimates.** How long until bond damage changes the topology and
+  can't heal, or heals too slowly? More realistic than today, but still very likely on
+  the cautious side.
+  - The neighbours of a stretched bond share its load and move along when it breaks.
+    The estimate should include this collective effect.
+  - The escape rate follows from the shape of the energy landscape around the
+    transition state, which is strongly nonlinear there, and from the temperature.
+  - Wanted: strong simplifications of this that keep the essence and are quick enough
+    for the browser.
+- **Stretch goal: other crystal structures, such as rutile.** Atoms there don't all
+  have four neighbours, so how to passivate the surface is an open question.
 
 ## Good first contributions
 
 - **Export for 3D printing:** only the outer surface, with colours, as 3MF. Probably
   the quickest one with a rewarding result.
-- **Better lifetime estimates:** how long until bond damage changes the topology and
-  can't heal, or heals too slowly? More realistic than today, but still very likely
-  on the cautious side. This one is harder.
 - Sources for bond energies and stiffnesses, above all for germanium, for P and S in
   silicon, and for C–Si, C–Ge and Si–Ge bonds. Most are estimates today.
 - Measured data on F, Cl, Br and I on diamond, silicon and germanium surfaces.
