@@ -148,10 +148,34 @@ const stack = (teeth, count, floor, thick, tooth) => {
 };
 /* A big gear on a small hub: rings of four atom layers and between them a pillar at every place where two lattices line up, with several teeth and pillars in one stripe.
    width: slices of the stripe, teeth: in the stripe, high and tip: height of a tooth in atom layers and its width in half slices, lost: slices fewer from ring to ring, tops: outermost atom layer of every ring.
-   deep: crystal slices along the axis that [hub, rim, all rings] have, rims: number of rings in the thicker rim, hubs: in the hub. */
-const spokes = (name, starts, { width, teeth, high, tip, lost, tops, deep: [hub, rim, all], rims, hubs }) => {
+   deep: crystal slices along the axis that [hub, rim, all rings] have, rims: number of rings in the thicker rim, hubs: in the hub.
+   The thin rings need three slices. One slice is a corrugated sheet, and two are joined by flexible spiro centres. Only three are cages throughout.
+   every: between two rings only every such pillar is built, which joins the small holes to larger ones with room for H.
+   full: rings that start at an odd atom layer get one layer more on the outside, because four layers from there do not form cages throughout.
+   lower: atom layers by which the line between two rings lies further in. It decides whether the pillar crosses it with one bond or with two, seen along the axis.
+   wide: slices that the pillars are wider on each side. */
+const spokes = (
+  name,
+  starts,
+  {
+    width,
+    teeth,
+    high,
+    tip,
+    lost,
+    tops,
+    deep: [hub, rim, all],
+    rims,
+    hubs,
+    every = [],
+    surface = 'swap',
+    full = false,
+    lower = [],
+    wide = 0
+  }
+) => {
   const slices = lost.reduce((all, l) => [...all, all.at(-1) - l], [width]),
-    lines = lost.map((_, i) => Math.floor((tops[i] - 3 + tops[i + 1]) / 2) + 0.5),
+    lines = lost.map((_, i) => Math.floor((tops[i] - 3 + tops[i + 1]) / 2) + 0.5 - (lower[i] || 0)),
     pitch = width / teeth;
   // from the middle of the nearest tooth or pillar, in slices
   const off = (h, gap) => Math.abs(h - gap * Math.round(h / gap));
@@ -159,12 +183,13 @@ const spokes = (name, starts, { width, teeth, high, tip, lost, tops, deep: [hub,
     const z = Math.round(y / 0.89175),
       h = Math.round(x / 1.2611) / 2;
     if (z > 0) return z <= high && off(h, pitch) <= (tip + high - z) / 4 + 0.01;
-    const i = tops.findLastIndex(t => z <= t); // the ring here or next further out
+    const i = tops.findLastIndex(t => z <= t + (full ? t & 1 : 0)); // the ring here or next further out
     if (z >= tops[i] - 3) return true;
     if (i === lost.length) return false;
-    const gap = slices[z > lines[i] ? i : i + 1] / lost[i],
+    const line = z > lines[i] ? i : i + 1,
+      gap = (slices[line] / lost[i]) * (every[i] || 1),
       foot = Math.min(z - tops[i + 1], tops[i] - 3 - z) < 2 ? 0.25 : 0; // wider where it meets a ring
-    return off(h, gap) <= Math.min(0.5 + Math.abs(z - lines[i]) / 6 + foot, gap * 0.36) + 0.01;
+    return off(h, gap) <= Math.min(0.5 + wide + Math.abs(z - lines[i]) / 6 + foot, gap * 0.36) + 0.01;
   };
   fill.reach = 45 - Math.min(0, 35 + tops.at(-1) * 0.89175); // Å, down to the hub
   // One atom layer more on the hub than its rings have. Without it the O bridges on its outside would be stretched by 7 to 8 %.
@@ -177,7 +202,7 @@ const spokes = (name, starts, { width, teeth, high, tip, lost, tops, deep: [hub,
       [(rim - all) / 2, both],
       [(hub - rim) / 2, (x, y) => inner(y)]
     ];
-  return [name, fill, 'steps', 0, starts, 'swap', width, false, '', { line: lines, lost }, '100', false, layers];
+  return [name, fill, 'steps', 0, starts, surface, width, false, '', { line: lines, lost }, '100', false, layers];
 };
 const FLANK = wedge(8, 9, 5, 4),
   FINE = FLANK,
@@ -257,6 +282,21 @@ const layers = (...rows) =>
   );
 const SHAFT = layers(['O', 1, 3, 5], ['C', 0, 2, 4, 6], ['C', 0, 2, 4, 6], ['C', 1, 3, 5], ['N', 1, 3, 5], ['C', 0, 4], ['Q', 0, 4]);
 const HOUSING = layers(['O', 1, 3], ['C', 0, 2, 4], ['C', 0, 2, 4], ['C', 1, 3], ['N', 1, 3], ['C', 2], ['O', 2]);
+// The gear with a three times smaller hub and larger holes, in two versions.
+const OPEN3 = {
+  width: 12,
+  teeth: 2,
+  high: 6,
+  tip: 5,
+  lost: [4, 4],
+  tops: [0, -14, -29],
+  deep: [11, 7, 3],
+  rims: 1,
+  hubs: 1,
+  every: [2, 4],
+  surface: 'dimer',
+  full: true
+};
 const EXAMPLES = {
   110: {
     thin: ['Rod, 8 atoms per crystal slice', 'thin', 'rod', 100],
@@ -327,10 +367,12 @@ const EXAMPLES = {
       tip: 5,
       lost: [3, 3, 2],
       tops: [0, -11, -22, -29],
-      deep: [6, 4, 2],
+      deep: [11, 7, 3],
       rims: 1,
       hubs: 2
     }),
+    ratio3open: spokes('16 teeth on a small, taller hub, 3 times smaller, larger holes', 8, OPEN3),
+    ratio3wide: spokes('16 teeth on a small, taller hub, 3 times smaller, larger holes, wide pillars', 8, { ...OPEN3, wide: 1 }),
     ratio5: spokes('16 teeth on a small, taller hub, 5 times smaller', 8, {
       width: 20,
       teeth: 2,
@@ -338,9 +380,24 @@ const EXAMPLES = {
       tip: 7,
       lost: [4, 4, 3, 3, 2],
       tops: [0, -14, -29, -39, -50, -58],
-      deep: [5, 3, 1],
+      deep: [11, 7, 3],
       rims: 2,
       hubs: 2
+    }),
+    ratio5open: spokes('16 teeth on a small, taller hub, 5 times smaller, larger holes', 8, {
+      width: 20,
+      teeth: 2,
+      high: 8,
+      tip: 7,
+      lost: [4, 4, 4, 4],
+      tops: [0, -14, -29, -43, -58],
+      deep: [11, 7, 3],
+      rims: 1,
+      hubs: 2,
+      every: [1, 2, 2, 4],
+      lower: [0, 0, 0, 1],
+      surface: 'dimer',
+      full: true
     }),
     mixed: [
       'Germanium teeth on a silicon ring',
@@ -911,7 +968,6 @@ function face(to) {
   }
   update();
 }
-let kept45 = 0;
 const DESK = ['wrap', 'width', 'starts', 'shown', 'patch', 'lost'];
 const pack = () => ({
   sites,
@@ -980,6 +1036,70 @@ const said = el => {
   const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a);
   return [...new Set(all.map(i => crystalOf(i)))].map(c => M.MATERIALS[c].names[el]).join('/');
 };
+// Chosen N and O type atoms for the surface of each crystal. Choices for crystals outside the part are kept.
+let adds = structuredClone(Design.USUAL);
+const crystalsHere = () => [...new Set(crystalsNow().flatMap(l => Object.values(l)))],
+  // The same for the atoms that the page places by itself: the chosen ones of all crystals in the part.
+  filler = el => [...new Set(crystalsHere().map(c => adds[c]?.[el] || M.MATERIALS[c].names[el]))].join('/'),
+  // What differs from the usual choice, for files.
+  addedNow = () => {
+    const list = crystalsHere().filter(c => adds[c] && Object.keys(adds[c]).some(k => adds[c][k] !== Design.USUAL[c][k]));
+    return list.length ? Object.fromEntries(list.map(c => [c, adds[c]])) : undefined;
+  };
+/* Drawn P, As, S and Se that differ from the choice for their crystal. Gives their number, or with `turn` changes them. Only on request, because drawn atoms are the user's own. */
+function drawnOthers(turn) {
+  let n = 0;
+  const other = (v, c) => {
+      const { names, letter } = M.MATERIALS[c],
+        k = Object.keys(adds[c] || {}).find(k => Design.CHOICE[k].includes(names[v.el]));
+      if (!k || names[v.el] === adds[c][k]) return v;
+      n++;
+      return { ...v, el: letter(adds[c][k]) };
+    },
+    all = o => {
+      const own = new Map([...o.sites].map(([k, v]) => [k, other(v, crystalOf(isSteps() && lines ? bandOf(v.p, lines) : 0))])),
+        rest = eachHidden(o.hidden, (m, i) => new Map([...m].map(([k, v]) => [k, other(v, crystalOf(i))])));
+      return turn ? { sites: own, hidden: rest } : {};
+    };
+  if (turn) remember(true);
+  const mine = all({ sites, hidden });
+  if (turn) ({ sites, hidden } = mine);
+  eachOther(t => Object.assign(t, all(t)));
+  return n;
+}
+// One line for each crystal in the part. Diamond only takes N and O, so there only H or F is a choice.
+function showAdds(ready) {
+  const here = crystalsHere(),
+    list = here.filter(c => adds[c]),
+    text = list
+      .map(
+        c =>
+          `<span>${CRYSTAL[c][0].toUpperCase() + CRYSTAL[c].slice(1)}</span>` +
+          Object.entries(Design.CHOICE)
+            .map(
+              ([k, l]) =>
+                `<label${k === 'H' ? '' : ' class="heavier"'}>${{ H: 'Hydro-halo', N: 'Pnicto', O: 'Chalco' }[k]}${
+                  adds[c][k]
+                    ? `<select data-filler="${c} ${k}">${l
+                        .map(e => `<option${e === adds[c][k] ? ' selected' : ''} value="${e}">${e}</option>`)
+                        .join('')}</select>`
+                    : ` <b>${k}</b>`
+                }</label>`
+            )
+            .join('')
+      )
+      .join('');
+  const mode = $('patch').value,
+    heavier = list.filter(c => c !== 'C');
+  $('adds').hidden = mode === 'none';
+  $('adds').classList.toggle('onlyH', mode === 'radical');
+  $('addsToo').hidden = mode === 'radical' || !heavier.length;
+  $('addsToo').textContent = `Suggested: ${heavier.map(c => `${Design.USUAL[c].N} and ${Design.USUAL[c].O} in ${CRYSTAL[c]}`).join(', ')}.`;
+  const drawn = ['none', 'radical'].includes(mode) || !ready ? 0 : drawnOthers();
+  $('addDrawn').hidden = !drawn;
+  $('addDrawn').textContent = drawn === 1 ? 'Change the 1 drawn atom too' : `Change the ${drawn} drawn atoms too`;
+  if ($('addRows').shows !== text) $('addRows').innerHTML = $('addRows').shows = text;
+}
 /* Drawn atoms when a lattice becomes another crystal. The own atom and its two best replacements become those of the new crystal, all others stay the elements they are.
    N and P of diamond both become P in silicon, and that P becomes N in diamond. Then only undo leads back. was: crystals of the lattices of every layer before the change. */
 let turnedText = '';
@@ -1023,16 +1143,19 @@ const crystalsNow = () =>
   (tiers ? tiers.list.map((_, i) => linesIn(i)) : [lines]).map(l =>
     Object.fromEntries([0, ...(isSteps() && l ? linesOf(l) : []).map(o => o.index)].map(i => [i, crystalOf(i, l)]))
   );
-// Small print beside the chosen surface passivation.
-function explainPatch() {
+// Small print beside the chosen surface passivation. ready: crystal, direction and lines belong together, which is not so halfway through a change of drawing.
+function explainPatch(ready) {
   const t = {
-    swap: `Clashing H go, their parent ${said('C')} becomes ${said('N')} or ${said('O')}.`,
-    fill: `Clashing H go, ${said('O')} or ${said('N')} fills the empty site there.`,
-    dimer: `Clashing H go, some ${said('C')} bond to each other. ${said('O')} or ${said('N')} only where that would tear.`,
-    radical: 'Clashing H go, radicals stay.',
-    none: 'No H, all open bonds stay.'
+    swap: `Clashing ${filler('H')} go, their parent ${said('C')} becomes ${filler('N')} or ${filler('O')}.`,
+    fill: `Clashing ${filler('H')} go, ${filler('O')} or ${filler('N')} fills the empty site there.`,
+    dimer: `Clashing ${filler('H')} go, some ${said('C')} bond to each other. Where that would tear, the ${filler('H')} stay. ${filler('O')} or ${filler('N')} only as the last resort.`,
+    radical: `Clashing ${filler('H')} go, radicals stay.`,
+    none: 'No H or F, all open bonds stay.'
   };
   $('patchSays').textContent = t[$('patch').value] || '';
+  $('weakPair').textContent = `${filler('O')}–${filler('O')} and ${filler('N')}–${filler('O')}`;
+  for (const el of 'HNO') document.querySelectorAll('.put' + el).forEach(e => (e.textContent = filler(el)));
+  showAdds(ready);
 }
 // Everything that names crystals: one for the whole part, or one for each lattice.
 function showCrystals() {
@@ -1053,7 +1176,6 @@ function showCrystals() {
             `<button data-active="${i}" aria-pressed="${i === active}">${numbered(i)}${mixed ? ' ' + CRYSTAL[crystalOf(i)] : ''}</button>`
         )
         .join(' ');
-  $('weakPair').textContent = `${said('O')}–${said('O')} and ${said('N')}–${said('O')}`;
   document.querySelectorAll('.repN').forEach(e => (e.textContent = said('N')));
   document.querySelectorAll('.repO').forEach(e => (e.textContent = said('O')));
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));

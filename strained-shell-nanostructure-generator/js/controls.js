@@ -13,8 +13,32 @@ const update = () => {
     });
   }
 };
-for (const id of ['wrap', 'width', 'starts', 'shown', 'repeats', 'patch', 'clash', 'ends', 'even', 'single', 'singleOff', 'weak', 'trim'])
+for (const id of [
+  'wrap',
+  'width',
+  'starts',
+  'shown',
+  'repeats',
+  'patch',
+  'clash',
+  'ends',
+  'even',
+  'single',
+  'singleOff',
+  'weak',
+  'weakOff',
+  'trim'
+])
   $(id).addEventListener('input', update);
+$('adds').addEventListener('input', e => {
+  const [c, k] = e.target.dataset.filler.split(' ');
+  adds = { ...adds, [c]: { ...adds[c], [k]: e.target.value } };
+  update();
+});
+$('addDrawn').onclick = () => {
+  drawnOthers(true);
+  changed();
+};
 for (const id of ['colour', 'temp'])
   $(id).addEventListener('input', () => {
     holdAll(); // first, so that the badge knows what is still to come

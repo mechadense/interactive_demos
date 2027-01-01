@@ -120,7 +120,11 @@ function build() {
   $('repeats').value = N;
   $('nOut').textContent =
     `${N} crystal slices${starts ? ' per turn' : ''}, ⌀ ${(Math.hypot(N * A, starts * W) / Math.PI / 10).toFixed(1)} nm`;
-  $('cOut').textContent = clash.toFixed(1) + ' Å';
+  $('cOut').textContent =
+    clash.toFixed(1) +
+    ' Å' +
+    (filler('H').includes('F') ? `, two F below ${(clash * M.WALLS.FF.near).toFixed(1)} Å` : '') +
+    `, ${Math.round((100 * clash) / M.TOUCH)} % of the van der Waals distance`;
   $('clash').disabled = $('patch').value === 'none';
   $('wOut').textContent = `${width} step${width > 1 ? 's' : ''}, ${W.toFixed(1)} Å`;
   $('lOut').textContent = `${(half / 5).toFixed(1)} nm`;
@@ -137,10 +141,12 @@ function build() {
     clash,
     elements: elementAt,
     weak: $('weak').checked,
+    added: adds,
+    open: !$('weak').checked, // radicals instead of weak bonds
     trim: $('trim').checked
   };
   $('weakBox').hidden = $('patch').value !== 'swap';
-  explainPatch();
+  explainPatch(true);
   $('trimBox').hidden = !tiers;
   if (sys && shown && !(shown.of === mat + dir)) shown = null;
   sys = profile = cleaned.length > atomLimit() ? null : M.makeSystem(plan);
@@ -189,7 +195,7 @@ function build() {
               (loose
                 ? `, ${loose} site${loose > 1 ? 's' : ''} left out: ${$('single').checked ? 'loose' : 'loose or singly bonded'}`
                 : '') +
-              (cleaned.pieces > 1 ? `, in ${cleaned.pieces} separate pieces. Only their H atoms feel each other` : '') +
+              (cleaned.pieces > 1 ? `, in ${cleaned.pieces} separate pieces. Only their ${filler('H')} atoms feel each other` : '') +
               `. Ring facing [${plain(out)}] outward.${leftOutNote()}` +
               (sheet && !cleaned.joined
                 ? starts
@@ -197,10 +203,10 @@ function build() {
                   : ' The stripes do not touch, so these are separate rings.'
                 : '') +
               (sys.swapped
-                ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing. To keep them, choose another "Surface passivation".${weakNote()}`
+                ? ` ${sys.swapped} ${said('C')} became ${filler('N')} or ${filler('O')} to keep ${filler('H')} atoms from clashing. To keep them, choose another "Surface passivation".${weakNote()}`
                 : '') +
               (sys.clashing
-                ? ` ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''} stay${sys.clashing > 1 ? '' : 's'}. ${whyStuck()}`
+                ? ` ${sys.clashing} ${filler('H')} clash${sys.clashing > 1 ? 'es' : ''} stay${sys.clashing > 1 ? '' : 's'}. ${whyStuck()}`
                 : '') +
               (sys.misfit
                 ? ` ${sys.misfit} painted ${said('N')} or ${said('O')} no longer fit${sys.misfit > 1 ? '' : 's'} and count${sys.misfit > 1 ? '' : 's'} as ${said('C')}.`
@@ -210,7 +216,7 @@ function build() {
   showEnds();
   $('noRing').hidden = !!sys;
   $('noRing').textContent = sys ? '' : $('note').textContent;
-  X = sys && { straight: Float64Array.from(sys.straight.flat()), mapped: sys.mapped, relaxed: rel.X };
+  X = sys && shapes();
   document.querySelectorAll('.early').forEach(p => (p.hidden = !sys || !sys.atoms.some(a => a.el !== 'C' && a.el !== 'H')));
   scenes = {};
   span = sys && sheet && !tiers && starts ? { of: sys, N, h: sys.h, ...lengthParts(N, z) } : null;
@@ -218,15 +224,14 @@ function build() {
     $('badge').hidden = true;
     for (const [n] of NAMES) $(n + 'Info').innerHTML = '';
   } else {
-    const n = sys.atoms.length,
-      C = 2 * Math.PI * sys.R0;
+    const C = 2 * Math.PI * sys.R0;
     scene = name => {
       if (name === 'flat') {
         const { S, X: Y } = straight,
           shape = assemble(Y, true, half, S);
         let lo = Infinity,
           hi = -Infinity;
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < S.atoms.length; i++) {
           lo = Math.min(lo, Y[3 * i]);
           hi = Math.max(hi, Y[3 * i]);
         }
@@ -242,7 +247,8 @@ function build() {
         line.push(world(flat ? [sys.R0, (t - 0.5) * C, 0] : [sys.R0 * Math.cos(2 * Math.PI * t), sys.R0 * Math.sin(2 * Math.PI * t), 0]));
       }
       let reach = 0;
-      for (const q of ['mapped', 'relaxed']) for (let i = 0; i < n; i++) reach = Math.max(reach, Math.hypot(X[q][3 * i], X[q][3 * i + 1]));
+      for (const P of [X.mapped, X.relaxed])
+        for (let i = 0; i < sys.atoms.length; i++) reach = Math.max(reach, Math.hypot(P[3 * i], P[3 * i + 1]));
       scenes[name] = { ...shape, half, m: M.measure(sys, Y, flat), line, flat, reach };
     };
     for (const name of open3D()) scene(name);
@@ -306,7 +312,7 @@ function assemble(Y, flat, half, sys) {
     all = n * list.length;
   const els = sys.atoms.map(a => a.role ?? a.el), // letters of the crystal each atom belongs to
     real = (e, i) => (sys.atoms[i].p ? M.inFirst(e, M.layer(sys.atoms[i].p, sys.lattices)) : e),
-    H = els.map(e => e === 'H'),
+    H = els.map(M.isTip),
     P = new Float64Array(3 * all),
     host = els.map((e, i) => i),
     beside = els.map(() => []),
@@ -418,7 +424,12 @@ function assemble(Y, flat, half, sys) {
       if (at(y)) continue;
       const swap = odd.filter(z => !live[z] && els[z % n] === 'C');
       for (const z of swap) filled.set(z, 'C');
-      filled.set(y, swap.length === odd.length && l.length < 4 ? (l.length === 2 ? 'O' : 'N') : els[y % n]);
+      filled.set(
+        y,
+        swap.length === odd.length && l.length < 4
+          ? M.given(adds, l.length === 2 ? 'O' : 'N', sys.atoms[y % n].p && M.layer(sys.atoms[y % n].p, sys.lattices))
+          : els[y % n]
+      );
       for (const z of swap) search(z);
       if (filled.get(y) === els[y % n]) search(y);
     }
@@ -434,7 +445,7 @@ function assemble(Y, flat, half, sys) {
         },
         low = Math.min(...own.map(v => Math.abs(v.p[2]))) - 3;
       own.forEach(keep);
-      for (let x = 0; x < all; x++) if (isH(x) && Math.abs(P[3 * x + 2]) > low) keep({ p: spot(x), x: near(x)[0] });
+      for (let x = 0; x < all; x++) if (isH(x) && Math.abs(P[3 * x + 2]) > low) keep({ p: spot(x), x: near(x)[0], el: els[x % n] });
       const pairs = own.flatMap(v => {
         const [a, b, c] = cell(v.p),
           l = [];
@@ -448,8 +459,9 @@ function assemble(Y, flat, half, sys) {
           let p = add(v.p, add(v.first, v.p, -1), 0.05);
           for (const w of l) {
             const d = add(p, w.p, -1),
-              far = Math.hypot(...d);
-            if (far < 1.95) p = add(p, d, (w.hold ? 0.5 : 1) * (1.95 / Math.max(far, 0.1) - 1));
+              far = Math.hypot(...d),
+              least = 1.95 * M.WALLS[v.el + w.el].near;
+            if (far < least) p = add(p, d, (w.hold ? 0.5 : 1) * (least / Math.max(far, 0.1) - 1));
           }
           v.p = add(v.hold, unit(add(p, v.hold, -1)), v.long);
         }
@@ -511,7 +523,6 @@ function assemble(Y, flat, half, sys) {
     };
     const id = new Map(),
       put = (el, p, i) => all + extra.push({ el, p, host: i }) - 1,
-      pair = el => (el < 'H' ? el + 'H' : 'H' + el),
       body = x => (live[x] ? x : id.get(x));
     for (const [y, el] of filled) id.set(y, put(el, spot(y), y % n));
     const mates = $('patch').value === 'dimer' ? pairUp(gaps) : new Map(),
@@ -527,9 +538,12 @@ function assemble(Y, flat, half, sys) {
                 -1
               )
             : add(spot(y), c, -1); // a dimer pulls its C to the side, so the H turns away
-      const long = M.BOND[pair(real(at(x), x % n))].r,
+      const own = at(x),
+        i = x % n,
+        tip = own === 'C' || 'XY'.includes(own) ? M.given(adds, 'H', sys.atoms[i].p && M.layer(sys.atoms[i].p, sys.lattices)) : 'H',
+        long = M.BOND[[real(own, i), tip].sort().join('')].r,
         p = add(c, unit(way), long);
-      ties.push([body(x), put('H', p, x % n)]);
+      ties.push([body(x), put(tip, p, x % n)]);
       Object.assign(extra.at(-1), { hold: c, first: p, long, x });
     };
     for (const [y, l] of gaps)
@@ -582,7 +596,7 @@ function assemble(Y, flat, half, sys) {
       if (live[x] && live[y]) tie(x, y, q);
     }
   for (const [x, y] of ties) tie(x, y, -1);
-  return { count, at, host: from, el, pos, ends: ends.subarray(0, 2 * m), bond: bond.subarray(0, m), capped: extra.length };
+  return { count, at, atom: at, host: from, el, pos, ends: ends.subarray(0, 2 * m), bond: bond.subarray(0, m), capped: extra.length };
 }
 // What the colours cannot show: chains that can snap between two shapes, and cross-sections that bend like a hinge.
 function warn() {
@@ -613,44 +627,56 @@ function warn() {
   $('warn').innerHTML = t.join('<br>');
 }
 const VDWS = {
-  C: { C: 1.7, H: 1.2, N: 1.55, O: 1.52, M: 1.8, Q: 1.8, V: 1.85, W: 1.9, X: 2.1, Y: 2.11 },
-  Si: { C: 2.1, H: 1.2, N: 1.8, O: 1.8, M: 1.55, Q: 1.52, V: 1.85, W: 1.9, X: 1.7, Y: 2.11 },
-  Ge: { C: 2.11, H: 1.2, N: 1.85, O: 1.9, M: 1.8, Q: 1.8, V: 1.55, W: 1.52, X: 1.7, Y: 2.1 }
+  C: { C: 1.7, H: 1.2, F: 1.47, N: 1.55, O: 1.52, M: 1.8, Q: 1.8, V: 1.85, W: 1.9, X: 2.1, Y: 2.11 },
+  Si: { C: 2.1, H: 1.2, F: 1.47, N: 1.8, O: 1.8, M: 1.55, Q: 1.52, V: 1.85, W: 1.9, X: 1.7, Y: 2.11 },
+  Ge: { C: 2.11, H: 1.2, F: 1.47, N: 1.85, O: 1.9, M: 1.8, Q: 1.8, V: 1.55, W: 1.52, X: 1.7, Y: 2.1 }
 }; // van der Waals radii in Å (Bondi)
 // Balls and sticks for the graphics card. sys: the ring, s: its atoms as shown, held(q): barrier of bond q, hide: atoms to leave out.
 function dress(sys, s, held, hide, out = null) {
   // out: energy to pull each atom out
-  const pulls = $('colour').value === 'out' && out,
+  const pulls = $('colour').value === 'out',
     ang = $('colour').value === 'ang' || pulls,
     T = +$('temp').value,
     c01 = c => c.map(v => v / 255);
   const full = form === 'full',
     balls = new Float32Array(s.count * 7),
     sticks = new Float32Array(full ? 0 : s.bond.length * 13),
-    H = sys.atoms.map(a => a.el === 'H');
+    H = sys.atoms.map(a => M.isTip(a.el));
   const plainEl = tint === 'el',
     host = sys.atoms.map((a, i) => i),
     worst = sys.atoms.map(() => null),
     push = sys.atoms.map(() => 0),
+    open = new Set(), // analysis 2: bonds at risk without a result, and their atoms
+    openAt = new Set(),
     lives = [];
   sys.bonds.forEach((b, q) => {
     // worst bond at every atom: shortest survival first, then relative stretch
     const l = (lives[q] = bondLife(b.par, s.m.stretch[q], T, held(q))),
       v = s.m.stretch[q] / b.par.limit;
     if (H[b.j]) host[b.j] = b.i;
+    if ($('colour').value === 'len' && T && !held(q) && v < 1 && M.survival(b.par, s.m.stretch[q], T) < AGE) {
+      open.add(q);
+      openAt.add(b.i).add(b.j);
+    }
     for (const i of [b.i, b.j]) {
       const w = worst[i];
       push[i] = Math.min(push[i], s.m.stretch[q]);
       if (!w || l < w.l || (l === w.l && v > w.v)) worst[i] = { l, v, q };
     }
   });
-  const strain = i =>
-    pulls ? outColour(out[i] ?? null) : ang ? angColour(s.m.bend[i]) : worst[i].l < AGE ? atomColour(worst[i].l) : pushColour(push[i]);
+  const strain = i => {
+    if (pulls) return outColour(out?.[i] ?? null);
+    if (ang) return angColour(s.m.bend[i]);
+    if (worst[i].l < AGE) return atomColour(worst[i].l);
+    return openAt.has(i) ? BLANK : pushColour(push[i]);
+  };
   // H atoms that clash and could not be avoided, and atoms of different lattices that touch
   const stuck = i => (sys.stuck?.has(host[i]) && H[i]) || sys.touching?.has(i);
-  const tones = sys.atoms.map((a, i) => c01(sys.block && stuck(i) ? [255, 60, 170] : strain(host[i]))),
-    radius = el => (full ? VDWS[mat][el] : form === 'stick' ? (el === 'H' ? 0.07 : 0.15) : RADIUS[el]);
-  const risky = sys.atoms.map((a, i) => !ang && !plainEl && worst[i].l < AGE); // these atoms show as balls between the sticks
+  const tones = sys.atoms.map((a, i) => c01(sys.block && stuck(i) ? [255, 60, 170] : strain(i))),
+    radius = el => (full ? VDWS[mat][el] : form === 'stick' ? STICK[el] || 0.15 : RADIUS[el]);
+  // H and F show their own value: their bond, no angle, and no pull, because they only move along with the atom below. At a cut end they are only placed, so they have no strain.
+  const calm = c01(pulls ? outColour(null) : pushColour(0)),
+    toneOf = i => (M.isTip(s.el[i]) ? (s.atom[i] < 0 ? calm : tones[s.atom[i]]) : tones[s.host[i]]);
   const size = {},
     tint3 = {};
   for (const e of Object.keys(COLOUR)) {
@@ -660,20 +686,20 @@ function dress(sys, s, held, hide, out = null) {
   let o = 0;
   for (let i = 0; i < s.count; i++) {
     if (hide?.[i]) continue;
-    const c = sys.block && stuck(s.at[i]) ? tones[s.at[i]] : plainEl ? tint3[s.el[i]] : tones[s.host[i]];
+    const c = sys.block && stuck(s.atom[i]) ? tones[s.atom[i]] : plainEl ? tint3[s.el[i]] : toneOf(i);
     balls[o] = s.pos[3 * i];
     balls[o + 1] = s.pos[3 * i + 1];
     balls[o + 2] = s.pos[3 * i + 2];
-    balls[o + 3] = form === 'stick' && s.el[i] !== 'H' && risky[s.host[i]] ? 0.4 : size[s.el[i]];
+    balls[o + 3] = size[s.el[i]];
     balls[o + 4] = c[0];
     balls[o + 5] = c[1];
     balls[o + 6] = c[2];
     o += 7;
   }
-  // In angle mode each half takes the colour of its atom, bonds to H take the colour of the heavy atom.
+  // In angle mode each half takes the colour of its atom.
   const cb = sys.bonds.map((b, q) => {
-    if (ang) return [c01(strain(b.i)), c01(strain(host[b.j]))];
-    const c = c01(bondColour(s.m.stretch[q], b.par, lives[q]));
+    if (ang) return [c01(strain(b.i)), c01(strain(b.j))];
+    const c = c01(open.has(q) ? BLANK : bondColour(s.m.stretch[q], b.par, lives[q]));
     return [c, c];
   });
   let l = 0;
@@ -685,14 +711,15 @@ function dress(sys, s, held, hide, out = null) {
       const o = l;
       l += 13;
       const q = s.bond[k],
-        [c, d] = plainEl ? [tint3[s.el[x]], tint3[s.el[y]]] : q >= 0 ? cb[q] : [tones[s.host[x]], tones[s.host[x]]];
+        own = M.isTip(s.el[y]) ? y : x, // a bond that the repeat does not have, at a cut end
+        [c, d] = plainEl ? [tint3[s.el[x]], tint3[s.el[y]]] : q >= 0 ? cb[q] : [toneOf(own), toneOf(own)];
       for (let i = 0; i < 3; i++) {
         sticks[o + i] = s.pos[3 * x + i];
         sticks[o + 4 + i] = s.pos[3 * y + i];
         sticks[o + 7 + i] = c[i];
         sticks[o + 10 + i] = d[i];
       }
-      sticks[o + 3] = s.el[y] === 'H' ? 0.07 : 0.15;
+      sticks[o + 3] = STICK[s.el[y]] || 0.15;
     }
   return { balls: balls.subarray(0, o), sticks: sticks.subarray(0, l) };
 }
@@ -702,9 +729,7 @@ function paintAll() {
     for (const name of open3D()) {
       const s = scenes[name],
         { balls, sticks } =
-          name === 'flat'
-            ? dress(straight.S, s, q => straight.hold[q], null, $('colour').value === 'out' ? [] : null)
-            : dress(sys, s, holdOf, null, pulled.of === sys ? pulled.list : []);
+          name === 'flat' ? dress(straight.S, s, q => straight.hold[q]) : dress(sys, s, holdOf, null, pulled.of === sys ? pulled.list : []);
       gpu[name]?.set(balls, sticks);
       if (name === 'flat') infoFlat(s.m);
       else info(name, s.m, rel);

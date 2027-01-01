@@ -1,4 +1,4 @@
-/* Layers along the extrusion: examples, lengths, order, straight cuts, saving. node tests/layers.js 1, 2 or 3, without a number all. */
+/* Layers along the extrusion: examples, lengths, order, straight cuts, saving. node tests/layers.js 1 to 5, without a number all. */
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -210,7 +210,7 @@ run(async check => {
       check(`no clashing H on cut ends, ${d} ${name}${even ? ', cut flat' : ''}`, least > 1.7, least.toFixed(2));
     }
     await page.evaluate(() => ($('even').checked = false));
-    // Two C bonded to each other in place of two H: pairs that would tear get an O or N between them, or their H back.
+    // Two C bonded to each other in place of two H: pairs that would tear get their H back, or an O or N where these H would be too close.
     await load('ratio3');
     await page.selectOption('#patch', 'dimer');
     await ready();
@@ -220,21 +220,67 @@ run(async check => {
         sys.bonds.filter((b, i) => s[i] > b.par.limit).length,
         M.closeH(sys, rel.X, 1.7).length,
         sys.dimers > 0,
-        sys.apart?.size > 0 && sys.filled > 0,
+        sys.apart?.size > 0 && sys.kept > 0,
         rel.done
       ].join();
     });
     check('no torn bond and no H too close next to dimers', mended === '0,0,true,true,true', mended);
+    // Clashes that single N or O cannot solve: weak bonds or radicals, as chosen. No H clash stays either way.
+    await load('ratio3');
+    const solved = [];
+    for (const way of ['weak', 'weakOff']) {
+      await page.click('#' + way);
+      await ready();
+      solved.push(await page.evaluate(() => [sys.weak > 0, sys.radicals > 0, !!sys.clashing].join()));
+    }
+    await page.click('#weak');
+    check('weak bonds or radicals', solved.join(' ') === 'true,false,false false,true,false', solved.join(' '));
     // Thin in the middle, thicker at the rim, thickest at the hub.
     for (const [name, deep, most] of [
-      ['ratio3', '1, 1, 2 crystal slices, 1, 1', 6],
-      ['ratio5', '1, 1, 1, 1, 1', 5]
+      ['ratio3', '2 crystal slices, 2 crystal slices, 3 crystal slices, 2 crystal slices, 2 crystal slices', 6],
+      ['ratio5', '2 crystal slices, 2 crystal slices, 3 crystal slices, 2 crystal slices, 2 crystal slices', 6]
     ]) {
       const t = await load(name),
         high = await page.evaluate(() => 100 * Math.max(...M.measure(sys, rel.X, false).stretch));
       check(`gear with a small, taller hub, ${name}`, good(t) && t.startsWith(deep) && (await page.evaluate(() => sys.pieces)) === 1, t);
       check('no bond is stretched too far', high < most, high.toFixed(1));
     }
+    // Larger holes leave room for H, so that few of them are bent aside.
+    for (const [name, most] of [
+      ['ratio3open', 1],
+      ['ratio3wide', 12],
+      ['ratio5open', 12]
+    ]) {
+      await load(name);
+      const t = await page.evaluate(() => [
+        M.tilted(sys, rel.X, 15).length,
+        M.closeH(sys, rel.X, 1.7).length,
+        100 * Math.max(...M.measure(sys, rel.X).stretch),
+        sys.pieces,
+        $('patch').value
+      ]);
+      check(`larger holes, ${name}`, t[0] < most && !t[1] && t[2] < 20 && t[3] === 1 && t[4] === 'dimer', t.join());
+    }
+  }
+  if (wants(5)) {
+    await page.click('[data-cell="rod 110"]');
+    // O that nearly touch across the gap beside a pillar: two C take their place and bond to each other, and no weak bond is left.
+    await load('ratio3wide');
+    await page.selectOption('#patch', 'swap');
+    await ready();
+    const joined = await page.evaluate(() => {
+      const s = M.measure(sys, rel.X).stretch,
+        own = sys.bonds.map((b, i) => (b.dimer ? s[i] : 0));
+      return [sys.joined, sys.weak, Math.max(...own) < 0.03, M.closeH(sys, rel.X, 1.7).length].join();
+    });
+    check('two C bond to each other in place of O beside O–O', joined === '6,0,true,0', joined);
+    // With F this part is made anew while it relaxes, with fewer atoms. The view once stayed empty after that.
+    await page.selectOption('[data-filler="C H"]', 'F');
+    await page.waitForTimeout(300);
+    await page.waitForFunction(() => rel.done, null, { timeout: 60000 });
+    const again = await page.evaluate(() => [sys.mends > 0, scenes.relaxed.reach > 30, X.mapped.length === 3 * sys.atoms.length].join());
+    check('the view still has a size after a repair', again === 'true,true,true', again);
+    await page.selectOption('[data-filler="C H"]', 'H');
     // The largest stretch of examples with layers. In gears of C and H only, C pairs that lost their clashing H sit in the corners between layers and are stretched the most. The Morse limit is 21.8 %.
     for (const [name, most] of [
       ['lantern', 0.14],

@@ -7,7 +7,7 @@ function infoFlat(m) {
   const { S, X, E, done } = straight,
     at = M.copies(S, X, 1).at,
     len = (v, w) => pct(Math.hypot(v.s, v.y) / Math.hypot(...w) - 1),
-    heavy = sys.atoms.filter(a => a.el !== 'H').length;
+    heavy = sys.atoms.filter(a => !M.isTip(a.el)).length;
   const rows = [
     ['Bond stretch', `${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}`],
     ['Bond angles', `${deg(m.lo)} to ${deg(m.hi)}`],
@@ -43,18 +43,18 @@ function info(name, m, rel) {
       best = how === 'out' ? (T && !open ? outLife(least) : Infinity) : worst,
       c = open || how === 'ang' ? [214, 220, 230] : how === 'out' && !T ? GREY : atomColour(best),
       dark = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 140,
-      at = T ? ` at ${T} K` : '',
+      at = T ? ` at ${T} K, analysis ${{ lone: 1, len: 2, out: 3 }[how]}` : '',
       says = open ? 'still computing …' : T ? lifetime(best) + WRONG : best === -Infinity ? 'breaks' : 'holds';
     $('badge').hidden = false;
     $('badge').style.background = css(c);
     $('badge').style.color = dark ? '#fff' : '#10131a';
     $('badge').textContent =
       (how === 'ang' ? `Bond angles ${deg(m.lo)} to ${deg(m.hi)}` : `${how === 'out' ? 'Loosest atom' : 'Worst bond'}${at}: ${says}`) +
-      `${how === 'lone' && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
+      `${sys.block && sys.clashing ? `, ${sys.clashing} ${filler('H')} clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
   }
-  const H = b => sys.atoms[b.i].el === 'H' || sys.atoms[b.j].el === 'H',
+  const H = b => M.isTip(sys.atoms[b.i].el) || M.isTip(sys.atoms[b.j].el),
     count = e => sys.atoms.filter(a => a.el === e).length,
-    heavy = sys.atoms.length - count('H');
+    heavy = sys.atoms.length - count('H') - count('F');
   const rows = [
     ...(name === 'straight' ? [] : [['Neutral fiber', `⌀ ${(sys.R0 / 5).toFixed(2)} nm`]]),
     ['Bond stretch', `${pct(Math.min(...m.stretch))} to ${pct(Math.max(...m.stretch))}`],
@@ -84,13 +84,13 @@ function info(name, m, rel) {
     rows.push(
       [
         'Per crystal slice',
-        ['C', 'H', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
+        ['C', 'H', 'F', 'N', 'O', 'M', 'Q', 'V', 'W', 'X', 'Y']
           .filter(count)
           .map(e => count(e) + ' ' + names[e])
           .join(', ')
       ],
       ['Offset', `${(sys.dR >= 0 ? '+' : '−') + Math.abs(sys.dR).toFixed(2)} Å outward`],
-      ['H clashes', sys.clashes + ' per crystal slice']
+      [filler('H') + ' clashes', sys.clashes + ' per crystal slice']
     );
   else {
     const E = name === 'mapped' ? M.energy(sys, sys.mapped, new Float64Array(sys.mapped.length)) : rel.E;
@@ -361,6 +361,9 @@ function legend() {
     was = [mat, names];
   if (!$('legend').clientWidth) return;
   const two = how === 'out' && T > 0;
+  $('blank').hidden = !T || (how !== 'out' && how !== 'len');
+  $('blankSays').textContent =
+    how === 'len' ? 'not calculated yet' : `not calculated, such as ${filler('H')} and atoms held by four neighbours`;
   $('zoomed').hidden = !two;
   $('scale').classList.toggle('two', two);
   const narrow = $('legend').clientWidth < 620;
@@ -396,7 +399,7 @@ function pullBar(T, narrow) {
         ? `. Lowest here: ${least.toFixed(1)} eV${T && !narrow ? ', ' + lifetime(outLife(least)) : ''}`
         : '';
   const title =
-      (narrow ? 'Atom pulled out' : 'Atom pulled out (analysis 3): energy, and the lifetime that follows from it') +
+      (narrow ? 'Atom pulled out, analysis 3' : 'Atom pulled out, analysis 3: energy, and the lifetime that follows from it') +
       (T ? ` at ${T} K${wrong(narrow)}` : '') +
       low,
     energy = l => (l + M.attempts(T)) * M.KB * T * Math.LN10,
@@ -459,8 +462,8 @@ function stretchBar(T, narrow) {
     `${names.C}–${names.C} stretch` +
       (T
         ? narrow
-          ? `, constant pull, ${T} K${wrong(true)}`
-          : `, with the lifetime of a single bond under a constant pull at ${T} K (analysis 1)${WRONG}`
+          ? `, analysis 1, ${T} K${wrong(true)}`
+          : `, with the lifetime of a single bond at ${T} K, analysis 1${WRONG}`
         : ', no heat at 0 K')
   );
 }
@@ -487,8 +490,8 @@ function barrierBar(T, narrow) {
     ],
     [[left, perc(NEG)], [zero, '0 %'], ...TIMES.map(([l]) => [-l, energy(l).toFixed(2) + ' eV'])],
     narrow
-      ? `Single bond with push-back, ${T} K${wrong(true)}`
-      : `Single bond with push-back at ${T} K (analysis 2)${WRONG}. Left: pushed bonds, by stretch. Middle: pulled bonds, by energy barrier and lifetime`,
+      ? `Single bond, analysis 2, ${T} K${wrong(true)}`
+      : `Single bond at ${T} K, analysis 2${WRONG}. Left: pushed bonds, by stretch. Middle: pulled bonds, by energy barrier and lifetime`,
     [
       [zero, lo],
       [hi, hi + space]

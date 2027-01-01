@@ -30,7 +30,7 @@ function pressTogether(A, B) {
   const both = [A, B].map(p => {
     p.alone ||= p.rel;
     M.material((mat = p.mat));
-    const reach = p.sys.atoms.map(a => (a.el === 'H' ? [1.4, 0.04 * kcal] : [VDWS[mat][a.el], 0.1 * kcal]));
+    const reach = p.sys.atoms.map(a => touchOf(a.el)).map(([size, deep]) => [size, deep * kcal]);
     return { p, X: p.alone.X.slice(), reach };
   });
   const circles = ({ p, X, reach }) => reach.map(([size, deep], i) => [Math.hypot(X[3 * i], X[3 * i + 1]), X[3 * i + 2], p.N, size, deep]);
@@ -104,6 +104,8 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
       patch: $('patch').value,
       clash: +$('clash').value,
       weak: $('weak').checked,
+      open: !$('weak').checked,
+      added: adds,
       elements: elementAt
     });
     if (!S) return null;
@@ -136,6 +138,7 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
         clash: $('clash').value,
         single: $('single').checked,
         weak: $('weak').checked,
+        added: addedNow(),
         trim: $('trim').checked,
         inner,
         design: { ...pack(), sites: new Map(sites) }
@@ -317,6 +320,7 @@ const KEEP = [
   'ends',
   'single',
   'weak',
+  'weakOff',
   'trim',
   'clash',
   'limit',
@@ -331,6 +335,7 @@ window.claude?.hot?.snapshot?.(() => {
     tint,
     what,
     mat,
+    adds,
     dir,
     last,
     element,
@@ -370,6 +375,7 @@ window.claude?.hot?.ready?.(d => {
   showModes();
   if (d.element) element = d.element;
   if (d.instant !== undefined) setInstant(d.instant);
+  if (d.adds) adds = d.adds;
   if (d.mat) setMaterial(d.mat);
   // Earlier drafts had one drawing for each rod direction.
   const all = d.desk || (d.sites ? { 110: { ...pack(), ...d, wanted: d.wanted || wanted, past: [], future: [] } } : null);
