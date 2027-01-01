@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Big gear, small hub</title>
+<meta name="description" content="Interactive concept page: a gear drawn as concentric segmented rings joined by fewer and fewer pillars towards the hub. Set tooth and pillar numbers and see the greatest common divisor, the least common multiple and the smallest repeating wedge. Includes a clickable map of tooth and pillar numbers, similar to a multiplication table.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1418);--ink:light-dark(#10181f,#edf2f5);--dim:light-dark(#53616c,#a3b1bb);--pale:light-dark(#dde4e9,#26323a);--pale2:light-dark(#c3ced6,#384852);--blue:light-dark(#084d8a,#5aa9ee);--pink:light-dark(#e0218a,#ff6fbb);--split:light-dark(#f08a00,#ffb340);--field:light-dark(#eef2f5,#182127);--bad:light-dark(#b3131b,#ff8078)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:1800px;margin:auto;padding:8px 16px 40px}
+h1{font-weight:800;font-size:20px;line-height:1.2;margin:0 8px 0 0;flex:none}
+h2{font-weight:800;font-size:15px;line-height:1.2;margin:0 0 4px}
+p{max-width:68ch;margin:0 0 12px}
+header,.row,#key{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+header{margin-bottom:8px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:8px 20px;align-items:start}
+.stick{position:sticky;top:8px}
+#shape{margin-left:14px}
+.stick{--h:min(calc(100dvh - 64px),900px);height:var(--h);min-height:340px;display:flex;flex-direction:column;gap:10px}
+.stick svg{display:block}#gearBox,#flatBox{flex:1 1 0;min-height:0;position:relative}#gear{width:100%;height:100%}#flatBox{display:flex;overflow:hidden}#names{flex:none}.pan{overflow:auto;scrollbar-width:thin;cursor:grab}#turnBox{width:100%;height:100%}#roll{flex:1;min-width:0}.zoom{position:absolute;right:14px;top:0;display:flex;gap:4px}.zoom button{min-width:34px;font-size:17px;line-height:1}.stick.both #gearBox{flex-grow:1.7}.stick.ring #flatBox,.stick.flat #gearBox{display:none}.stick.flat{height:min(var(--h),520px)}
+#names text{font:600 13px system-ui,sans-serif;fill:var(--ink)}#names tspan{fill:var(--dim)}
+.side{display:grid;gap:14px 20px}
+button{font:600 14px system-ui,sans-serif;color:var(--ink);background:var(--field);border:0;border-radius:5px;min-height:30px;padding:3px 9px;cursor:pointer}
+button:hover{background:var(--pale)}button[aria-pressed=true]{background:var(--blue);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--pink);outline-offset:1px}
+input[type=number]{font:600 15px system-ui,sans-serif;width:58px;height:30px;padding:2px 4px 2px 7px;color:var(--ink);background:var(--field);border:1px solid var(--pale2);border-radius:5px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue);margin:0}
+.big{display:flex;gap:4px 22px;flex-wrap:wrap;margin-bottom:8px}.big div{font-size:13px;color:var(--dim)}.big strong{display:block;font-weight:800;font-size:24px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+#math{font-size:14px;line-height:1.35;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-variant-numeric:tabular-nums}#math>span{color:var(--dim)}#math small{grid-column:2;color:var(--dim);font-size:13px}#math sub{font-size:.75em;line-height:0}#math .n{white-space:nowrap}
+.f{display:grid;grid-template-columns:56px 62px 62px 62px 1fr;gap:1px 8px;align-items:center;padding:4px 0;border-top:1px solid var(--pale)}
+.f.h{border:0;padding:0;font-size:13px;color:var(--dim);line-height:1.15;align-items:end}.f .b{display:flex;gap:4px;justify-content:end}
+.mid{display:flex;gap:5px;align-items:center;font-size:13px;white-space:nowrap}.f small{grid-column:2/-1;font-size:13px;line-height:1.3;color:var(--dim);font-variant-numeric:tabular-nums}.bad{color:var(--bad)!important;font-weight:600}
+.q{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:5px 0;border-top:1px solid var(--pale)}.q label{display:flex;gap:6px;align-items:center}.q small{font-size:13px;color:var(--dim)}#how{margin-bottom:8px}.ring{padding:4px 0 4px;border-top:1px solid var(--pale);display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline}.ring b{min-width:52px}.ring small,.line small{font-size:13px;color:var(--dim)}.f.line{border-top:0;border-left:4px solid var(--pink);padding:2px 0 4px 8px;grid-template-columns:48px 62px 62px 40px 1fr}.f.lh{padding-left:12px;grid-template-columns:48px 62px 62px 40px 1fr}.line b{font-weight:600;font-size:14px}.under{margin-top:8px}.under label{display:flex;gap:6px;align-items:center;font-size:14px}
+.part{font-size:14px}#cuts table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:4px}#cuts th,#cuts td{text-align:left;padding:3px 14px 3px 0;vertical-align:top;font-weight:400;line-height:1.2}#cuts tr+tr{border-top:1px solid var(--pale)}#cuts tr:first-child th{font-size:13px;color:var(--dim)}#cuts small{display:block;font-size:12px;color:var(--dim)}#cuts .cut{white-space:nowrap}#cuts .cut span{display:inline-block;width:3.2em;text-align:center}#cuts .cut button{width:30px;height:28px;padding:0}#codeRow{flex-wrap:nowrap}#code{flex:1;min-width:0;font:600 15px ui-monospace,Menlo,Consolas,monospace;height:30px;padding:2px 7px;color:var(--ink);background:var(--field);border:1px solid var(--pale2);border-radius:5px}#codeSays{font-size:13px;color:var(--bad)}.part .row{margin-top:3px}
+#map{width:100%;display:block;cursor:pointer;touch-action:manipulation}
+#key{font-size:13px;gap:2px 10px;margin-bottom:4px}#key i{display:inline-block;width:11px;height:11px;margin-right:4px;vertical-align:-1px}
+#hover{font-size:13px;min-height:2.8em;margin:2px 0 0}
+details{border-top:1px solid var(--pale);padding:6px 0;font-size:14px}summary{cursor:pointer;font-weight:600}details p{margin:6px 0}
+#about{margin-top:20px;font-size:15px}
+a{color:var(--blue)}
+@media(pointer:coarse){button,input[type=number],#code{min-height:38px}input[type=checkbox]{width:24px;height:24px}}
+@media(min-width:1120px){.app{grid-template-columns:minmax(0,1fr) minmax(0,720px)}.side{grid-template-columns:minmax(0,1fr) minmax(0,330px)}}
+@media(max-width:760px){main{padding:8px 12px 32px}.app{grid-template-columns:minmax(0,1fr)}.stick{top:0;z-index:1;background:var(--bg);margin:0 -12px;border-bottom:1px solid var(--pale2)}.stick,.stick.flat{height:42dvh;min-height:0;padding-inline:12px}.stick.both{height:58dvh}#shape{margin:0;order:1}#presets{order:2}header>*{flex:none}header{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}header button{flex:none}}
+.about{max-width:none;font-size:13px;margin:0 0 6px;color:var(--dim)}.about a{color:var(--blue)}</style></head><body><main><p class="about"><a href="../../">← strained shell generator</a> · Vibe coded by Lukas M. Süss (aka <a href="https://github.com/mechadense">mechadense</a>) using Claude Opus 5.6 – 2027-01-01 · Mock-up: it only counts and doesn't check strain. <a href="https://github.com/mechadense/interactive_demos/issues">Issues</a></p>
+<header><h1>Big gear, small hub</h1><span class="row" id="presets" style="flex-wrap:inherit"></span><span class="row" id="shape" role="group" aria-label="View" style="flex-wrap:inherit"><button data-view="ring">Ring</button><button data-view="flat">Straight</button><button data-view="both">Both</button></span></header>
+<div class="app"><div class="stick"><div id="gearBox"><div class="pan" id="turnBox"><svg id="gear" viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMin" role="img" aria-label="Gear with rings and pillars, one repeating wedge in colour"></svg></div><div class="zoom" role="group" aria-label="Zoom, gear"><button data-zoom="turnBox" data-by="-1" aria-label="Zoom out">−</button><button data-zoom="turnBox" data-by="1" aria-label="Zoom in">+</button></div></div><div id="flatBox"><svg id="names" aria-hidden="true"></svg><div class="pan" id="roll" tabindex="0" aria-label="Straight view, scrolls sideways"><svg id="strip" role="img" aria-label="The same wedge straight, before coiling, with every ring stretched to the same length"></svg></div><div class="zoom" role="group" aria-label="Zoom, straight view"><button data-zoom="roll" data-by="-1" aria-label="Zoom out">−</button><button data-zoom="roll" data-by="1" aria-label="Zoom in">+</button></div></div></div>
+<div class="side"><div><div class="big"><div><strong id="C"></strong>equal wedges</div><div><strong id="K"></strong>teeth and pillars per wedge</div></div>
+<div id="math"></div>
+<div class="row" id="how" role="group" aria-label="Inputs"><button data-how="easy">Teeth first</button><button data-how="free">Free numbers</button></div>
+<div id="easy"><div class="q"><label title="0 = none">Teeth outside <input id="eT" type="number" min="0" max="96"></label><label title="0 = none">inside <input id="eI" type="number" min="0" max="96"></label></div>
+<div class="q"><span>Wedges</span><span class="row" id="eC"></span><small id="eSay"></small></div>
+<div class="q"><label><span id="eW">Slices per tooth</span> <input id="ew" type="number" min="3" max="24"></label><label>Atom layers <input id="et" type="number" min="1" max="20"></label></div>
+<div class="f h lh"><span></span><span>pillars per wedge</span><span>slices lost each</span><span>hole on<br>axis</span><span></span></div><div id="eL"></div><div class="row under"><button id="eAdd">Add a ring inside</button><label><input id="eB" type="checkbox"> brickwork</label></div></div>
+<div id="free"><div class="f h"><span></span><span>number</span><span>slices each</span><span>layers per ring</span><span></span></div>
+<div class="f"><b>Teeth <i>T</i></b><input id="T" type="number" min="3" max="96" aria-label="Number of teeth"><input id="w" type="number" min="3" max="24" aria-label="Crystal slices per tooth"><input id="t" type="number" min="1" max="20" aria-label="Atomic layers in every ring"><label class="mid"><input id="H" type="checkbox"> gap on axis</label><small id="outer"></small></div>
+<div class="f h"><span></span><span>pillars <i>p</i></span><span>slices lost per hole</span><span>hole on<br>axis</span><label class="mid" id="brickBox"><input id="brick" type="checkbox"> brickwork</label></div>
+<div id="lines"></div><div class="row under"><button id="add">Add a ring inside</button></div></div><div class="row under"><label><input id="slices" type="checkbox" checked> show crystal slices</label><label><input id="edges" type="checkbox" checked> draw each edge separately</label></div><div id="cuts" class="part"></div>
+<div class="part under"><b>Same wedge, other tooth numbers</b><div class="row" id="sizes"></div></div><div class="part under"><label for="code"><b>As text</b> to copy or paste</label><div class="row" id="codeRow"><input id="code" type="text" spellcheck="false" autocomplete="off" aria-describedby="codeSays"><button id="copy">Copy</button></div><span id="codeSays" role="status"></span></div></div>
+<div><h2>Teeth (down) and pillars of ring 1 (right)</h2><div id="key"></div><canvas id="map" role="img" aria-label="Map of tooth and pillar numbers, coloured by teeth per wedge. The number fields set the same values."></canvas><p id="hover" aria-live="polite"></p>
+<details><summary>Lines in the picture</summary><p>The coloured wedge is the smallest piece that repeats, so it is what has to be drawn and relaxed. Dashed: border of the wedge. Dotted: where a ring repeats within the wedge. Red to green: a line of step dislocations, where the slices further in are fewer. Each small cross is one step dislocation: a slice from further out ends there. Green marks where the slices of both sides line up, and only there a pillar can cross.</p><p>The straight view shows the wedge before coiling, with a bit of its neighbours. All rings are stretched sideways to the length of the outermost one, by the factor on the left. Slices are drawn wider than they are high, usually about twice. Zoom: the two buttons, two fingers, or the wheel with Ctrl held. Drag to move. Faded: copies. Each ring has one piece in strong colour, always the one in the middle. It reaches from line to line, so half of the pillars on both sides belong to it. An edit there would appear in the faded parts of that ring too. Where the pillar number changes at a ring, both sides have to repeat, so its piece is as wide as 360° / gcd of the two numbers. If the slices of the ring do not divide evenly by that, it is wider still.</p><p>With "draw each edge separately" every ring is split at the orange line. The outer part repeats with the teeth or pillars outside, the inner part with those inside, so both pieces stay narrow. The split runs through solid layers, and where it lies changes no atom. Where the slices do not divide evenly, some pieces are one slice wider. There the pillar stays the same and the hole beside it gets the extra slice.</p></details></div></div></div>
+<details id="about"><summary>What the numbers mean</summary>
+<p><b>Map.</b> Click a square to use it. The generator is built for the green diagonal: one pillar per tooth. Dense spokes lie to the right of it. Two teeth on one pillar can also be drawn by hand there, in one wide stripe. The outlined square is the gear shown.</p>
+<p><b>Wedges.</b> <i>C</i> = gcd(<i>T</i>, <i>p</i><sub>1</sub>, <i>p</i><sub>2</sub>, …), the greatest common divisor of the tooth number <i>T</i> and the pillar numbers <i>p</i><sub>i</sub> of all rings. The gear consists of <i>C</i> equal wedges, each 360° / <i>C</i> wide with <i>T</i> / <i>C</i> teeth and <i>p</i><sub>i</sub> / <i>C</i> pillars. If <i>C</i> is 1, nothing repeats and the full gear has to be relaxed.</p>
+<p><b>Teeth first.</b> Teeth outside and inside are usually given. Only a number that divides both can be the number of wedges. Inside the wedge you then choose whole pillars, so all rings fit automatically. Set 0 for no teeth on that side. "Free numbers" is the earlier way to enter a design, with totals for the full circle.</p>
+<p><b>Rings and lines.</b> A line of step dislocations lies between two rings, so a gear has one line fewer than rings. Pillars and lost slices belong to the line, and the slice number belongs to the ring.</p>
+<p><b>Common grid.</b> <i>G</i> = lcm(<i>T</i>, <i>p</i><sub>1</sub>, <i>p</i><sub>2</sub>, …), the least common multiple of the same numbers. It is the coarsest even division of the circle that fits all of them, in steps of 360° / <i>G</i>. A row with a gap or hole on the axis can sit half a step off.</p>
+<p><b>Equal pillars.</b> If the slices of a ring can be divided by the least common multiple of the pillar numbers on its two sides, all its pillars sit on the crystal in the same way. Otherwise the pillars of one wedge differ a little from each other.</p>
+<p><b>Step dislocations.</b> Towards the hub there is less room for the slices. With the same number everywhere they would be squeezed more and more. Losing some at every line keeps them at their natural width. Two neighbouring rings line up at as many places as slices are lost between them, shown green on the line. A pillar can be about half as wide as the distance between two such places. Few pillars leave most of these places empty and make the gear soft, which only helps if it should flex. Losing many slices at once makes the radius shrink faster, but the pillars thinner. "Split" puts an extra ring in between, with the same number of pillars. The hub stays the same size, and the pillars become about twice as wide.</p>
+<p><b>Mirror axis.</b> Every design is a mirror image of itself about the middle of the wedge. Each row has either a tooth or pillar there, or with the tick a gap or hole. Only these two choices keep the symmetry. Brickwork lets them take turns from row to row. The piece in strong colour is always the middle one, so it lies inside the wedge whatever the numbers are. The axis may run through the middle of a slice in one ring and between two slices in the next. That happens at a hole that loses an odd number of slices. Along [110] the crystal has a mirror plane at both places.</p>
+<p><b>Room for the holes.</b> The slices lost at a line set the distance to the next ring: 0.40 Å of radius for each, if nothing is strained. The rings have the same number of atomic layers everywhere, 0.89 Å each, and what is left between them is the height of the holes. So every line needs a minimum number of lost slices, however small the hub gets. Holes below 2.5 Å are marked as too low. That limit is an estimate.</p>
+<p><b>Gearbearings.</b> Only a part carries over from the <a href="https://www.printables.com/model/430623-periodic-tabe-of-gearbearings">periodic table of gearbearings</a>. There, the greatest common divisor of the tooth numbers gives the number of planet groups, and here it gives the number of wedges. Spacing planets evenly between sun and ring is a separate condition that has no counterpart here.</p>
+<p style="color:var(--dim);font-size:14px">Numbers for diamond with the rod along ⟨110⟩ and teeth along ⟨100⟩: 2.52 Å per slice around the ring. This is counting only. Nothing is relaxed, and strain is not checked.</p>
+</details>
+<p class="about">Code: <a href="https://github.com/mechadense/interactive_demos/blob/main/LICENSE">MPL 2.0</a> · Text and figures: <a href="https://github.com/mechadense/interactive_demos/blob/main/LICENSE-CONTENT">CC BY-SA 4.0</a></p></main><script>{
+const $=i=>document.getElementById(i),gcd=(a,b)=>b?gcd(b,a%b):a,lcm=(a,b)=>a/gcd(a,b)*b,TAU=2*Math.PI,A=2.5223,LAY=3.567/4,LOW=2.5; // Å: one slice around, one atomic layer outwards, lowest useful hole (an estimate)
+const COL=['#0a7d4f','#2f7fd0','#7a5bd0','#c98a00','#c9541c','#8b98a2'],NAME=['1 tooth per wedge','2','3','4','5 or 6','more'];
+const cls=n=>n<5?n-1:n<7?4:5;
+let s;const SETS=[['Dense, 1 tooth',16,12,[[32,1],[32,1],[32,1],[16,1],[16,1],[16,1]]],['Dense, 2 teeth',16,6,[[24,1],[24,1],[16,1]]],['Dense, 8 teeth',16,6,[[24,1],[18,1],[14,1],[10,1]]],['1 tooth, 1 pillar',24,8,[[24,2],[24,1]]],['Few pillars',24,8,[[12,4,1],[6,8],[6,5]],1],['Brickwork',24,10,[[24,1,1],[24,1],[24,1,1],[24,1],[24,1,1]]],['Ratio 8',48,8,[[48,1],[48,1],[36,1],[36,1],[36,1],[36,1],[24,1],[24,1],[24,1],[24,1]]],['No common divisor',25,8,[[12,4]]],['Teeth on both sides',24,10,[[24,1],[24,1]],0,16]];
+let view=innerWidth>760?'both':'ring';const use=([,T,w,l,h,i=0])=>{s={...s,T,w,h:!!h,t:4,i,q:[],l:l.map(([p,k,h])=>({p,k,h:!!h}))};s.C=wedges()};let easy=true;
+// Wedges that repeat: the greatest common divisor of all teeth and pillars. T: teeth outside, i: teeth inside, 0 = none. C: the wedges asked for.
+const wedges=()=>[s.T,s.i,...s.l.map(l=>l.p)].reduce((a,b)=>gcd(a,b),0)||1,around0=()=>s.T||s.C;
+// Where a ring is split between its two edges: atom layers that belong to the outer one. Without a number for that ring, the middle.
+const cut=i=>s.t<2?s.t:Math.min(s.t-1,Math.max(1,s.q?.[i]??Math.ceil(s.t/2)));
+// How often a ring with S slices repeats if it has a pillars or teeth outside and b inside (0 = none). The slices have to divide, too.
+const same=(x,b)=>gcd(gcd(x.n,b||0),x.S);
+// A design as text: teeth x slices per tooth, then for each ring pillars:lost slices per pillar (left out if 1), h if a gap or hole is on the mirror axis.
+const write=()=>`${s.T||s.C+'p'}x${s.w}${s.h?'h':''}`+s.l.map(l=>` > ${l.p}${l.k>1?':'+l.k:''}${l.h?'h':''}`).join('')+(s.i?`, ${s.i} inside`:'')+(s.t===4?'':`, ${s.t} layers`)+(s.l.some((_,i)=>cut(i)!==cut())||cut(s.l.length)!==cut()?`, split ${[s,...s.l].map((_,i)=>cut(i)).join('/')}`:'');use(SETS[0]);
+function read(t){const sp=t.match(/\s*,\s*split\s*([\d/]+)\s*$/i);if(sp)t=t.slice(0,sp.index);const tail=t.match(/\s*,\s*(\d+)\s*layers?\s*$/i);if(tail)t=t.slice(0,tail.index);const inn=t.match(/\s*,\s*(\d+)\s*inside\s*$/i);if(inn)t=t.slice(0,inn.index);const[a,...rest]=t.trim().split(/\s*>\s*/),m=a.match(/^(\d+)(p?)\s*[x×*]\s*(\d+)\s*(h?)$/i),l=rest.map(v=>v.match(/^(\d+)(?:\s*:\s*(\d+))?\s*(h?)$/i));
+ if(!m||l.includes(null)||l.length>12)return null;const d={T:m[2]?0:+m[1],C:+m[1],i:+(inn?.[1]||0),w:+m[3],h:!!m[4],l:l.map(v=>({p:+v[1],k:+(v[2]||1),h:!!v[3]})),q:sp?sp[1].split('/').map(Number):[]};
+ d.t=+(tail?.[1]||4);return d.t>0&&d.t<21&&(m[2]?d.C>0:d.T>2)&&d.T<97&&d.i<97&&d.w>2&&d.w<25&&d.l.every(v=>v.p>0&&v.p<97&&v.k>0&&v.k<100)?d:null}
+const least=()=>Math.ceil((s.t*LAY+LOW)*TAU/A);
+const int=(v,a,b,d)=>{v=Math.round(+v);return v?Math.min(b,Math.max(a,v)):d};
+function calc(){let S=around0()*s.w,n=around0();const rings=[{S,n,r:S*A/TAU,shift:s.h?1/(2*n):0}];
+ for(const l of s.l){const L=l.p*l.k,In=S-L;if(In<8)break;rings.push({S:In,n:l.p,L,shift:l.h?1/(2*l.p):0,r:In*A/TAU,wide:(S+In)/4/L,hole:L*A/TAU-s.t*LAY,before:n});S=In;n=l.p}rings.at(-1).teeth=s.i;return rings}
+// Wedges in the picture: the chosen number, or the most that repeat.
+const used=R=>easy?s.C:per0(R);
+const per0=R=>R.reduce((g,x)=>gcd(gcd(g,x.n),x.teeth||0),0);
+const around=(r,t)=>`${(r*Math.sin(t*TAU)).toFixed(2)} ${(-r*Math.cos(t*TAU)).toFixed(2)}`;
+let at=around,flat=null;
+const arc=(r0,r1,a,b)=>{if(flat)return`M${at(r1,a)}L${at(r1,b)}L${at(r0,b)}L${at(r0,a)}Z`;if(b-a>.9999)return`M${at(r1,0)}A${r1} ${r1} 0 1 1 ${at(r1,.5)}A${r1} ${r1} 0 1 1 ${at(r1,0)}M${at(r0,0)}A${r0} ${r0} 0 1 0 ${at(r0,.5)}A${r0} ${r0} 0 1 0 ${at(r0,0)}Z`;const g=b-a>.5?1:0;return`M${at(r1,a)}A${r1} ${r1} 0 ${g} 1 ${at(r1,b)}L${at(r0,b)}A${r0} ${r0} 0 ${g} 0 ${at(r0,a)}Z`};
+const mix=o=>{const c=o<.5?[[20,150,80],[235,190,30],o*2]:[[235,190,30],[205,40,40],o*2-1];return`rgb(${c[0].map((v,i)=>Math.round(v+(c[1][i]-v)*c[2]))})`};
+const zoom={turnBox:1,roll:1};
+function draw(){
+ const R=calc(),C=used(R);
+ if(view!=='flat')$('gear').innerHTML=picture(R,C);
+ if(view!=='ring')straight(R,C);
+ fields(R,C)}
+// The wedge before coiling. Sideways every ring takes the same length, so the slices further in are drawn wider. Upwards is the radius, in a scale of its own.
+function straight(R,C){
+ const e=$('strip'),box=$('roll'),full=$('flatBox').clientWidth;if(!full)return;
+ const gut=full<460?64:92,tall=$('flatBox').clientHeight,pad=6;if(tall<40)return;
+ flat={top:1,low:0};at=(r,t)=>`${r} ${t}`;const span=picture(R,C,true),z=zoom.roll;
+ // A slice is drawn twice as wide as it is high in true proportion, within 7 to 20 px. Zoom enlarges both directions.
+ const fit=h=>(h-2*pad)/(span.top-span.low),k=z*Math.min(20,Math.max(7,2*A*fit(tall)*440/R[0].r))*R[0].S,W=Math.max(full-gut,k/C+80),wide=W>full-gut+1||z>1;
+ const H=z*(tall-(wide?12:0)),a0=-W/2/k,q=fit(H),X=t=>(t-a0)*k,Y=r=>pad+(span.top-r)*q;
+ at=(r,t)=>`${X(t).toFixed(2)} ${Y(r).toFixed(2)}`;flat={k,q};
+ const h=picture(R,C);at=around;flat=null;
+ const now=`${W} ${full}`,was=e.dataset.w;e.dataset.w=now;e.setAttribute('width',W);e.setAttribute('height',H);
+ const copies=[-k,k].map(x=>`<use href="#turn" x="${x}"/>`).join('');
+ e.innerHTML=`<g opacity="${C>1?1:.35}">${copies}</g><g id="turn">${h}</g>`;
+ if(was!==now)box.scrollLeft=(W-box.clientWidth)/2; // start in the middle
+ const l=$('names');l.setAttribute('width',gut);l.setAttribute('height',H);l.style.marginTop=-box.scrollTop+'px';let last=-99;l.innerHTML=R.map((x,i)=>{const y=Y(span.r[i]);if(y-last<11.5)return'';last=y;return`<text x="0" y="${Y(span.r[i])+4}">${x.S/C}${gut>70||!i?' slices':''}${i?` <tspan>×${(R[0].S/x.S).toFixed(1)}</tspan>`:''}</text>`}).join('')}
+function picture(R,C,measure){
+ const z=440/R[0].r,a0=-1/(2*C),a1=1/(2*C); // the wedge is centred on the mirror axis at 0
+ const inW=t=>{const f=((t-a0)%1+1)%1;return f<1/C-1e-9||f>1-1e-9};
+ const N=t=>a0+(((t-a0+1e-9)%1+1)%1)-1e-9; // the same place, counted from the left edge of the wedge
+ // Each ring is turned so that its slices meet those of the ring outside it at the pillars.
+ const from0=[R[0].shift];R.forEach((x,i)=>{if(i)from0[i]=x.shift-((x.shift-from0[i-1])*R[i-1].S)%1/x.S});
+ const wall=()=>s.t*LAY*z; // the same number of atomic layers everywhere
+ let h='';
+ const last=R.at(-1),ti=s.i?.24/s.i:0,ri=last.r*z-wall()/2,td=s.i?Math.min(TAU*ri/s.i*.5,58,ri*.45):0;
+ const tw=.24/(s.T||1),tr=s.T?Math.min(TAU*440/s.T*.5,58):6,ro=440+wall(0)/2;
+ if(measure)return{top:ro+tr,low:ri-td,r:R.map(x=>x.r*z)};
+ h+=flat?'<g>':`<g transform="scale(${(488/(ro+tr)).toFixed(4)})">`;
+ const half=(t,d)=>`M${at(ro-2,t)}L${at(ro-2,t+d*tw)}L${at(ro+tr,t+d*tw*.55)}L${at(ro+tr,t)}Z`;
+ for(let j=0;j<s.T;j++){const t=N(R[0].shift+j/s.T);h+=`<path d="${half(t,-1)}${half(t,1)}" fill="var(--pale2)"/>`;for(const v of[t-1,t,t+1])for(const d of[-1,1])if(v+d*1e-6>a0&&v+d*1e-6<a1)h+=`<path d="${half(v,d)}" fill="var(--blue)" stroke="var(--blue)" stroke-width=".6"/>`}
+ // teeth on the inside, one on the mirror axis
+ const inner=(t,d)=>`M${at(ri+2,t)}L${at(ri+2,t+d*ti)}L${at(ri-td,t+d*ti*.55)}L${at(ri-td,t)}Z`;
+ for(let j=0;j<s.i;j++){const t=N(j/s.i);h+=`<path d="${inner(t,-1)}${inner(t,1)}" fill="var(--pale2)"/>`;for(const v of[t-1,t,t+1])for(const d of[-1,1])if(v+d*1e-6>a0&&v+d*1e-6<a1)h+=`<path d="${inner(v,d)}" fill="var(--blue)" stroke="var(--blue)" stroke-width=".6"/>`}
+ R.forEach((x,i)=>{const r=x.r*z,t=wall(i)/2;
+  if(i){const o=R[i-1].r*z-wall(i-1)/2,m=(r+R[i-1].r*z)/2,half=Math.min(.23/x.n,1/(4*x.L));
+   const thick=flat?Math.max(1.2,Math.min(3,(o-r-t)*flat.q*.16)):Math.max(1.5,Math.min(5,(o-r-t)*.16));
+   // The line of step dislocations: behind the pillars in the copies, on top of them in the wedge.
+   const rest=own=>{for(let j=0;j<x.L;j++)for(let q=0;q<6;q++){const c=N(x.shift+(j+(q-2.5)/6)/x.L);if(inW(c)===own)h+=`<path d="M${at(m,c-.5/6/x.L)}${flat?'L':`A${m} ${m} 0 0 1 `}${at(m,c+.52/6/x.L)}" fill="none" stroke="${mix(Math.abs(q-2.5)/2.5)}" stroke-width="${thick}" opacity="${inW(c)?1:.28}"/>`}
+   if(o>r+t){const gap=o-r-t,step=TAU*m/x.L; // a small cross for each slice that ends here
+    const px=flat?Math.min(6,gap*flat.q*.35,.3*flat.k/x.L):Math.min(12,gap*.26,.22*step),du=flat?px/flat.k:px/(TAU*m),dr=flat?px/flat.q:px;
+    for(let j=0;j<x.L;j++){const c=N(x.shift+(j+.5)/x.L);if((inW(c)||inW(c-1e-7))===own)h+=`<path d="M${at(m-dr,c-du)}L${at(m+dr,c+du)}M${at(m-dr,c+du)}L${at(m+dr,c-du)}" stroke="var(--${inW(c)||inW(c-1e-7)?'ink':'pale2'})" stroke-width="${flat?Math.max(1.2,Math.min(2.5,px*.42)):Math.max(1.5,Math.min(4.5,px*.34))}" stroke-linecap="round"/>`}}};rest(false);
+   if(o>r+t)for(let j=0;j<x.n;j++){const c=N(x.shift+j/x.n);h+=`<path d="${arc(r+t-1,o+1,c-half,c+half)}" fill="var(--pale2)"/>`;for(const v of[c-1,c,c+1]){const a=Math.max(a0,v-half),b=Math.min(a1,v+half);if(b-a>1e-7)h+=`<path d="${arc(r+t-1,o+1,a,b)}" fill="var(--pink)"/>`}}
+   if(o>r+t){const e=flat?arc(m-thick/flat.q,m+thick/flat.q,a0,a1):arc(m-thick,m+thick,a0,a1);h+=`<path d="${e}" fill="var(--bg)" fill-rule="evenodd"/>`}
+   rest(true)}
+  h+=`<path d="${flat?arc(r-t,r+t,a0,a0+1):arc(r-t,r+t,0,1)}" fill="var(--pale2)" fill-rule="evenodd"/><path d="${arc(r-t,r+t,a0,a1)}" fill="var(--blue)" fill-rule="evenodd"/>`;
+  if($('slices').checked&&(!flat||LAY*z*flat.q>2.5))for(let q=1;q<s.t;q++){const y=r-t+q*LAY*z;h+=flat?`<path d="M${at(y,a0)}L${at(y,a1)}" stroke="var(--bg)" stroke-width="1.2" opacity=".6"/>`:`<path d="M${at(y,a0)}A${y} ${y} 0 ${a1-a0>.5?1:0} 1 ${at(y,a1-(C>1?0:1e-5))}" fill="none" stroke="var(--bg)" stroke-width="1.2" opacity=".6"/>`}
+  for(let j=0;j<x.n;j++){const c=N((j+.5)/x.n);if(!inW(c))h+=`<path d="M${at(r-t,c)}L${at(r+t,c)}" stroke="var(--bg)" stroke-width="2"/>`}
+ });
+ // crystal slices of the wedge, each ring in its own lattice, from line to line
+ const mid=i=>(R[i-1].r+R[i].r)/2*z,rim=i=>[R[i+1]?mid(i+1):R[i].r*z-wall(i)/2,i?mid(i):ro];
+ if($('slices').checked)R.forEach((x,i)=>{const[lo,hi]=rim(i),r=x.r*z,t=wall(i)/2;let gap='',on='';
+  for(let m=Math.ceil((a0-from0[i])*x.S-1e-6);;m++){const c=from0[i]+m/x.S;if(c>a1+1e-9)break;gap+=`M${at(lo,c)}L${at(r-t,c)}M${at(r+t,c)}L${at(hi,c)}`;on+=`M${at(r-t,c)}L${at(r+t,c)}`}
+  h+=`<path d="${gap}" stroke="var(--dim)" stroke-width="1" opacity=".55"/><path d="${on}" stroke="var(--bg)" stroke-width="1.2" opacity=".6"/>`});
+ // dotted: divisions of the wedge, only over the radii where that number holds
+ // A row is one lattice: a ring with the halves of the pillars (or teeth) on both sides, from line to line. It repeats where both sides do.
+ const row=i=>[R[i+1]?rim(i)[0]:ri-td,i?rim(i)[1]:ro+tr,same(R[i],R[i+1]?R[i+1].n:s.i)];
+ // Each edge for itself: the parts outside and inside of the split, each with the pillars or teeth on its own side only.
+ const apart=$('edges').checked,splitAt=i=>R[i].r*z+wall()/2-cut(i)*LAY*z,rows=i=>{const[lo,hi,g]=row(i);if(!apart)return[[lo,hi,g]];const m=splitAt(i),a=i||s.T?R[i].n:0,b=R[i+1]?R[i+1].n:s.i;return[[m,hi,a||b||g],[lo,m,b||a||g]]};
+ R.forEach((x,i)=>{for(const[lo,hi,n]of rows(i))for(let j=0;j<n;j++){const c=N((j+.5)/n),f=((c-a0)%1+1)%1;if(f<1e-6||f>1/C-1e-6)continue;h+=`<path d="M${at(lo,c)}L${at(hi,c)}" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-dasharray="0 6"/>`}});
+  // straight view: keep the piece in the middle of every row, the others are copies of it
+ if(flat)R.forEach((x,i)=>{for(const[lo,top,g]of rows(i)){const from=-1/(2*g);
+  for(const[a,b]of[[a0,from],[from+1/g,a1]])if(b-a>1e-6)h+=`<path d="${arc(lo,top,a,b)}" fill="var(--bg)" opacity=".72"/>`}});
+ if(apart)R.forEach((x,i)=>{const r=splitAt(i);if(s.t>1)h+=`<path d="M${at(r,a0)}${flat?`L${at(r,a1)}`:C>1?`A${r} ${r} 0 ${a1-a0>.5?1:0} 1 ${at(r,a1)}`:`A${r} ${r} 0 1 1 ${at(r,a0+.5)}A${r} ${r} 0 1 1 ${at(r,a1)}`}" fill="none" stroke="var(--split)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`});
+ if(flat)h+=`<path d="M${at(ri-td,0)}L${at(ro+tr,0)}" stroke="var(--bg)" stroke-width="1.5" stroke-dasharray="14 4 2 4" opacity=".9"/>`;
+ if(C>1||flat)for(const a of[a0,a1])h+=`<path d="M${flat?at(0,a):at(0,0)}L${at(ro+tr,a)}" stroke="var(--ink)" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-dasharray="7 5"/>`;
+ return h+'</g>'}
+// Teeth first: teeth, then a wedge number that divides them, then whole numbers of pillars in every wedge. Lines stand between the rings they join.
+const divs=n=>Array.from({length:n},(_,i)=>i+1).filter(d=>n%d===0),
+ setC=c=>{s.l.forEach(l=>{l.p=Math.max(1,Math.min(Math.floor(96/c),Math.round(l.p/c)))*c});s.C=c};
+function easyFields(R,C){
+ const put=(i,v)=>{if(document.activeElement!==$(i))$(i).value=v},g=gcd(s.T,s.i),list=g?divs(g):[4,6,8,12,16,24],most=per0(R);
+ put('eT',s.T);put('eI',s.i);put('ew',s.w);put('et',s.t);$('eB').checked=turns();$('eW').textContent=s.T?'Slices per tooth':'Slices per wedge';
+ $('eC').innerHTML=(list.includes(s.C)?list:[...list,s.C].sort((a,b)=>a-b)).map(c=>`<button data-wedge="${c}" aria-pressed="${c===s.C}">${c}</button>`).join('');
+ $('eSay').textContent=[s.T?`${s.T/s.C} outside`:'',s.i?`${s.i/s.C} inside`:''].filter(Boolean).join(', ')+(g?' per wedge':'')+(most>s.C?`. These numbers would allow ${most} wedges`:'');
+ const ring=(x,i)=>{const n=same(R[i],R[i+1]?R[i+1].n:s.i);return`<b>Ring ${i}</b><small>${x.S} slices, radius ${(x.r/10).toFixed(1)} nm, ${n>1?`repeats ${n} times`:'does not repeat'}</small>`};
+ const L=$('eL');if(L.dataset.n!=s.l.length){L.dataset.n=s.l.length;L.innerHTML='<div class="ring"></div>'+s.l.map((_,i)=>`<div class="f line"><b>Line ${i+1}</b><input aria-label="Line ${i+1}: pillars per wedge" id="em${i}" data-m="${i}" type="number" min="1" max="96"><input aria-label="Line ${i+1}: slices lost per pillar" id="ek${i}" data-l="${i}" type="number" min="1" max="99"><input aria-label="Line ${i+1}: a hole on the mirror axis" id="eh${i}" data-o="${i}" type="checkbox"><span class="b"><button data-gone="${i}" aria-label="Remove line ${i+1} and the ring inside it">✕</button></span><small></small></div><div class="ring"></div>`).join('')}
+ L.children[0].innerHTML=ring(R[0],0);
+ s.l.forEach((l,i)=>{const e=L.children[2*i+1],x=R[i+1],o=e.querySelector('small');put('em'+i,l.p/s.C);put('ek'+i,l.k);$('eh'+i).checked=l.h;
+  const bad=!x?'No room left. Lose fewer slices here or further out.':x.hole<LOW?`Too low for holes: lose at least ${least()} slices in total`:x.wide<1?'Pillars too thin':'';
+  o.className=bad?'bad':'';o.textContent=x?`${x.n} pillars, ${x.L} slices lost (${Math.round(100*x.L/R[i].S)} %)${bad?'. '+bad:''}`:bad;
+  L.children[2*i+2].innerHTML=x?ring(x,i+1):`<b>Ring ${i+1}</b>`});
+ const e=R.at(-1),each=s.i?e.S/s.i:0;if(s.i)L.lastChild.innerHTML+=`<small class="${each<3?'bad':''}">${s.i} teeth inside, ${+each.toFixed(1)} slices each${each<3?', too narrow':''}</small>`;
+ $('eAdd').disabled=s.l.length>11||R.length<=s.l.length}
+const look2=()=>{$('easy').hidden=!easy;$('free').hidden=easy;document.querySelectorAll('[data-how]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.how==='easy')===easy))};
+// Every edge has pieces of its own, as wide as the distance between its pillars or teeth. If the slices do not divide evenly, some pieces are one slice wider.
+function cutFields(R){const e=$('cuts');e.hidden=!$('edges').checked;if(e.hidden)return;
+ const piece=(S,n)=>{if(!n)return'<td>smooth</td>';const a=Math.floor(S/n),m=S%n;return`<td><b>${m?`${a}–${a+1}`:a}</b><small>${m?`${n-m}× ${a}, ${m}× ${a+1}`:`${n}×`}</small></td>`};
+ e.innerHTML='<table><tr><th></th><th>outer edge,<br>slices</th><th>split,<br>layers</th><th>inner edge,<br>slices</th></tr>'+R.map((x,i)=>`<tr><th>Ring ${i}</th>${piece(x.S,i||s.T?x.n:0)}<td class="cut"><button data-cut="${i}" data-by="-1" aria-label="Ring ${i}: move the split outwards" ${cut(i)<2?'disabled':''}>−</button><span>${cut(i)} | ${s.t-cut(i)}</span><button data-cut="${i}" data-by="1" aria-label="Ring ${i}: move the split inwards" ${cut(i)>s.t-2?'disabled':''}>+</button></td>${piece(x.S,R[i+1]?R[i+1].n:s.i)}</tr>`).join('')+'</table>'}
+function fields(R,C){
+ cutFields(R);
+ easyFields(R,C);
+ for(const[i,v]of[['T',s.T],['w',s.w],['t',s.t]])if(document.activeElement!==$(i))$(i).value=v;
+ if(document.activeElement!==$('code')){$('code').value=write();$('codeSays').textContent=''}
+ $('H').checked=!!s.h;$('brick').checked=turns();$('outer').textContent=`${R[0].S} slices, radius ${(R[0].r/10).toFixed(1)} nm`;
+ const f=$('lines');if(f.children.length!==s.l.length)f.innerHTML=s.l.map((_,i)=>`<div class="f"><b>Ring ${i+1}</b><input id="p${i}" data-k="p" data-i="${i}" type="number" min="1" max="96" aria-label="Pillars to ring ${i+1}"><input id="k${i}" data-k="k" data-i="${i}" type="number" min="1" max="99" aria-label="Slices lost per pillar at ring ${i+1}"><input id="h${i}" data-k="h" data-i="${i}" type="checkbox" aria-label="Ring ${i+1}: a hole on the mirror axis, not a pillar"><span class="b"><button data-split="${i}" title="Put another ring in between, so that fewer slices are lost at once" aria-label="Split the step of ring ${i+1} into two">Split</button><button data-drop="${i}" aria-label="Remove ring ${i+1}">✕</button></span><small></small></div>`).join('');
+ s.l.forEach((l,i)=>{const e=f.children[i],x=R[i+1],o=e.querySelector('small');for(const k of['p','k'])if(document.activeElement!==$(k+i))$(k+i).value=l[k];$('h'+i).checked=l.h;e.querySelector('[data-split]').disabled=l.k<2||s.l.length>11||!x;
+  o.className=x&&x.wide>=1&&x.hole>=LOW?'':'bad';
+  if(!x)o.textContent='No room left. Lose fewer slices here or further out.';
+  else{const need=lcm(x.before,x.n),ok=R[i].S%need===0;o.textContent=`${x.S} slices (−${Math.round(100*x.L/R[i].S)} %), radius ${(x.r/10).toFixed(1)} nm, pillars ≤ ${x.wide.toFixed(1)} slices${x.wide<1?', too thin':''}, holes ${x.hole>0?x.hole.toFixed(1)+' Å high':'closed'} with ${s.l[i].k} step dislocation${s.l[i].k>1?'s':''} each${x.hole<LOW?`, too low: needs ${least()} lost slices`:''}${s.l[i].k>1?`, 1 of ${s.l[i].k} places used`:''}${ok?'':`. Pillars differ: ${R[i].S} is no multiple of ${need}`}`}});
+ $('add').disabled=s.l.length>11||R.length<=s.l.length;
+ const nums=[...R.map(x=>x.n),...(s.i?[s.i]:[])],most=per0(R),per=around0()/C,G=nums.reduce(lcm);
+ $('C').textContent=C;
+ $('K').textContent=per+' : '+R.slice(1).map(x=>x.n/C).join(' : ')+(s.i?' : '+s.i/C:'');
+ const list=[...new Set(nums)].join(', '),deg=n=>{const v=360/n,t=+v.toFixed(2);return`360° / ${n} ${Math.abs(v-t)<1e-9?'=':'≈'} ${t}°`};
+ const p=i=>`<i>p</i><sub>${i}</sub>`,rows=R.length-1,sym=(a,f)=>`<i>${a}</i> = ${f}(<i>T</i>, ${rows<4?Array.from({length:rows},(_,i)=>p(i+1)).join(', '):`${p(1)}, …, ${p(rows)}`}${s.i?', <i>T</i><sub>in</sub>':''}), <span class="n">360° / <i>${a}</i></span>`;
+ $('math').innerHTML=`<span>Wedges</span><div>${sym('C','gcd')}<br>gcd(${list}) = <b>${most}</b>, <span class="n">${deg(most)}</span>${C<most?`<br>chosen: <b>${C}</b>, <span class="n">${deg(C)}</span>`:''}</div><span>Common grid</span><div>${sym('G','lcm')}<br>lcm(${list}) = <b>${G}</b>, <span class="n">${deg(G)}</span></div><small><i>T</i>: teeth, <i>p</i>: pillars to each ring. Equal numbers are written once.</small>`;
+ const m=[];for(let c=1;c*per<=96&&m.length<40;c++)m.push(c);const near=m.sort((a,b)=>Math.abs(a-C)-Math.abs(b-C)).slice(0,8).sort((a,b)=>a-b);
+ $('sizes').innerHTML=near.map(c=>`<button data-c="${c}" aria-pressed="${c===C}">${c*per}</button>`).join('');
+ $('presets').innerHTML=SETS.map(([n,T,w,l,h,inn=0],i)=>`<button data-set="${i}" aria-pressed="${T===s.T&&w===s.w&&s.t===4&&!!h===!!s.h&&JSON.stringify(l.map(v=>[v[0],v[1],!!v[2]]))===JSON.stringify(s.l.map(v=>[v.p,v.k,v.h]))&&s.i===inn}">${n}</button>`).join('');
+ map()}
+// map of tooth and pillar numbers
+const T0=6,T1=40;let cell=0,left=0,topY=0;
+function map(){const c=$('map'),W=c.clientWidth;if(!W)return;const d=devicePixelRatio||1;left=22;topY=16;cell=(W-left)/T1;const H=topY+cell*(T1-T0+1);c.width=W*d;c.height=H*d;c.style.height=H+'px';
+ const g=c.getContext('2d');g.scale(d,d);g.font='600 12px system-ui,sans-serif';g.textBaseline='middle';g.fillStyle=getComputedStyle(c).color;
+ g.textAlign='right';for(let t=10;t<=T1;t+=5)g.fillText(t,left-4,topY+(t-T0+.5)*cell);g.textAlign='center';for(let p=5;p<=T1;p+=5)g.fillText(p,Math.min(left+(p-.5)*cell,W-8),7);
+ for(let t=T0;t<=T1;t++)for(let p=1;p<=T1;p++){const n=cls(t/gcd(t,p));g.globalAlpha=n===5?.22:1;g.fillStyle=COL[n];g.fillRect(left+(p-1)*cell+.5,topY+(t-T0)*cell+.5,cell-1,cell-1)}
+ g.globalAlpha=1;const p=s.l[0]?.p;if(p&&s.T>=T0&&s.T<=T1&&p<=T1){g.strokeStyle=getComputedStyle(c).color;g.lineWidth=3;g.strokeRect(left+(p-1)*cell-1,topY+(s.T-T0)*cell-1,cell+2,cell+2)}}
+const hit=e=>{const b=$('map').getBoundingClientRect(),p=Math.floor((e.clientX-b.left-left)/cell)+1,t=Math.floor((e.clientY-b.top-topY)/cell)+T0;return p>0&&t>=T0&&t<=T1&&p<=T1&&[t,p]};
+const fit=i=>{const R=calc(),S=R[Math.min(i,R.length-1)].S,l=s.l[i];l.k=Math.max(1,Math.round(S/4/l.p))};
+$('map').onclick=e=>{const v=hit(e);if(!v)return;s.T=v[0];s.h=v[0]===2*v[1];s.l=[{p:v[1],k:1,h:false}];s.i=0;s.C=wedges();fit(0);draw()};
+$('map').onpointermove=e=>{const v=hit(e);$('hover').textContent=v?`${v[0]} teeth, ${v[1]} pillars: ${gcd(...v)} wedge${gcd(...v)>1?'s':''} with ${v[0]/gcd(...v)} teeth and ${v[1]/gcd(...v)} pillars each`:''};
+$('key').innerHTML=NAME.map((n,i)=>`<span><i style="background:${COL[i]};opacity:${i===5?.3:1}"></i>${n}</span>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('[data-set]');if(b){use(SETS[b.dataset.set]);draw()}};
+$('sizes').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const C=wedges(),c=+b.dataset.c;s.T=s.T/C*c;s.i=s.i/C*c;for(const l of s.l)l.p=l.p/C*c;s.C=c;draw()};
+$('T').oninput=e=>{const v=+e.target.value;if(v>=3){s.T=int(v,3,96,24);draw()}};$('t').oninput=e=>{const v=+e.target.value;if(v>=1){s.t=int(v,1,20,4);draw()}};$('w').oninput=e=>{const v=+e.target.value;if(v>=3){s.w=int(v,3,24,8);draw()}};
+$('how').onclick=e=>{const b=e.target.closest('[data-how]');if(!b)return;easy=b.dataset.how==='easy';if(easy){const g=gcd(s.T,s.i);s.C=wedges();if(g&&g%s.C)s.C=g}else if(!s.T)s.T=Math.max(3,s.C);look2();draw()};
+// Teeth changed: the wedge keeps its teeth and pillars if that divides the new numbers, else the nearest wedge number that does.
+const teeth=want=>{const g=gcd(s.T,s.i),c=g?divs(g).reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a):s.C;for(const l of s.l)l.p=Math.max(1,Math.min(Math.round(l.p/s.C),Math.floor(96/c)))*c;s.C=c};
+for(const[id,k]of[['eT','T'],['eI','i']])$(id).onchange=e=>{let v=Math.round(+e.target.value);if(e.target.value===''||!(v>=0&&v<97))return draw();if(v===1||v===2)v=s[k]>v?0:3;
+ const old=s[k],S=around0()*s.w;s[k]=v;if(k==='T'&&(!old||!v))s.w=int(S/(v||s.C),3,24,8);teeth(old&&v?s.C*v/old:s.C);e.target.value=v;draw()};
+$('ew').oninput=e=>{const v=+e.target.value;if(v>=3){s.w=int(v,3,24,8);draw()}};$('et').oninput=e=>{const v=+e.target.value;if(v>=1){s.t=int(v,1,20,4);draw()}};
+$('eC').onclick=e=>{const b=e.target.closest('[data-wedge]');if(b){const S=around0()*s.w;setC(+b.dataset.wedge);if(!s.T)s.w=int(S/s.C,3,24,12);draw()}};
+$('eL').oninput=e=>{const{m,l,o}=e.target.dataset,v=+e.target.value;if(o)s.l[o].h=e.target.checked;else{if(v<1)return;if(m)s.l[m].p=int(v,1,Math.floor(96/s.C),1)*s.C;else s.l[l].k=int(v,1,99,1)}draw()};
+$('eL').onclick=e=>{const b=e.target.closest('[data-gone]');if(b){s.q?.splice(+b.dataset.gone+1,1);s.l.splice(+b.dataset.gone,1);draw()}};
+$('eB').onchange=e=>{$('brick').checked=e.target.checked;$('brick').onchange({target:e.target})};$('eAdd').onclick=()=>$('add').onclick();
+$('lines').oninput=e=>{const{k,i}=e.target.dataset,l=s.l[i];if(k==='h')l.h=e.target.checked;else{if(+e.target.value<1)return;l[k]=int(e.target.value,1,k==='p'?96:99,1);if(k==='p')fit(+i)}draw()};
+$('lines').onclick=e=>{const q=e.target.closest('[data-split]');if(q){const i=+q.dataset.split,l=s.l[i],k=Math.ceil(l.k/2);if(s.q?.length>i+1)s.q.splice(i+1,0,null);s.l.splice(i,1,{...l,k},{p:l.p,k:l.k-k,h:l.h});$('lines').innerHTML='';draw();return}const b=e.target.closest('[data-drop]');if(b){s.q?.splice(+b.dataset.drop+1,1);s.l.splice(+b.dataset.drop,1);$('lines').innerHTML='';draw()}};
+document.addEventListener('focusout',()=>setTimeout(draw));
+$('code').oninput=e=>{const d=read(e.target.value);$('codeSays').textContent=d?'':'Not readable yet. Example: 24x8h > 12:4h > 6';if(d){const c=d.C;s=d;s.C=s.T?wedges():c;$('lines').innerHTML='';draw()}};
+$('copy').onclick=async()=>{const c=$('code');let ok=true;try{await navigator.clipboard.writeText(c.value)}catch{c.select();ok=document.execCommand('copy')}$('copy').textContent=ok?'Copied':'Press Ctrl+C';setTimeout(()=>$('copy').textContent='Copy',1500)};
+// Brickwork: pillars and holes take turns on the axis from row to row.
+const turns=()=>s.l.length>0&&s.l.every((l,i)=>l.h===(i%2?!!s.h:!s.h));
+$('brick').onchange=e=>{s.l.forEach((l,i)=>l.h=e.target.checked&&(i%2?!!s.h:!s.h));draw()};
+$('H').onchange=e=>{s.h=e.target.checked;draw()};
+$('slices').onchange=$('edges').onchange=()=>draw();
+$('cuts').onclick=e=>{const b=e.target.closest('[data-cut]');if(!b)return;const i=+b.dataset.cut,d=b.dataset.by;s.q=s.q||[];s.q[i]=cut(i)+ +d;draw();$('cuts').querySelector(`[data-cut="${i}"][data-by="${d}"]`)?.focus()};
+// Zoom keeps the point under the pointer. The buttons aim at the coloured wedge.
+function setZoom(id,f,cx,cy){const b=$(id),g=b.firstElementChild,old=zoom[id],v=Math.min(8,Math.max(1,old*f)),w0=g.clientWidth||+g.getAttribute('width'),h0=g.clientHeight||+g.getAttribute('height');if(v===old)return;
+ const x=b.scrollLeft+cx-w0/2,y=b.scrollTop+cy;zoom[id]=v;if(id==='turnBox'){g.style.width=g.style.height=v*100+'%'}else draw();
+ const w1=g.clientWidth||+g.getAttribute('width'),h1=g.clientHeight||+g.getAttribute('height');b.scrollLeft=x*v/old+w1/2-cx;b.scrollTop=y*h1/h0-cy;ready()}
+const ready=()=>document.querySelectorAll('[data-zoom]').forEach(b=>b.disabled=b.dataset.by<0?zoom[b.dataset.zoom]<=1:zoom[b.dataset.zoom]>=8);ready();
+document.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{const id=b.dataset.zoom,p=$(id),one=zoom[id]===1;setZoom(id,b.dataset.by<0?1/1.5:1.5,p.clientWidth/2,p.clientHeight*(one&&id==='turnBox'?.15:.5))});
+for(const id of['turnBox','roll']){const b=$(id);let two=0;const spot=e=>{const q=b.getBoundingClientRect(),[u,v]=e.touches;return{d:Math.hypot(u.clientX-v.clientX,u.clientY-v.clientY),x:(u.clientX+v.clientX)/2-q.left,y:(u.clientY+v.clientY)/2-q.top}};
+ b.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const q=b.getBoundingClientRect();setZoom(id,Math.exp(-Math.max(-60,Math.min(60,e.deltaY))/200),e.clientX-q.left,e.clientY-q.top)},{passive:false});
+ b.addEventListener('touchstart',e=>{two=e.touches.length===2?spot(e).d:0},{passive:true});
+ b.addEventListener('touchmove',e=>{if(e.touches.length!==2||!two)return;e.preventDefault();const p=spot(e);setZoom(id,p.d/two,p.x,p.y);two=p.d},{passive:false})}
+$('roll').onscroll=()=>$('names').style.marginTop=-$('roll').scrollTop+'px';
+for(const b of[$('turnBox'),$('roll')]){let grab=null;b.onpointerdown=e=>{if(e.pointerType==='mouse'&&e.target.closest('svg')){e.preventDefault();grab=[e.clientX+b.scrollLeft,e.clientY+b.scrollTop];b.setPointerCapture(e.pointerId)}};b.onpointermove=e=>{if(grab){b.scrollLeft=grab[0]-e.clientX;b.scrollTop=grab[1]-e.clientY}};b.onpointerup=b.onpointercancel=()=>grab=null}
+const look=()=>{document.querySelector('.stick').className='stick '+view;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))};
+$('shape').onclick=e=>{const b=e.target.closest('[data-view]');if(b){view=b.dataset.view;look();draw()}};look();
+// A new ring gets a pillar at every place where the slices line up, about a quarter fewer slices and, if possible, the same wedge.
+$('add').onclick=()=>{const R=calc(),C=easy?s.C:per0(R),q=Math.max(R.at(-1).S/4,least()),n=C<=q*1.4?Math.round(q/C)*C:Math.round(q);s.l.push({p:Math.min(96,n<least()?(C<=q*1.4?n+C:least()):n),k:1,h:false});draw()};
+look2();const h=window.claude?.hot;h?.snapshot?.(()=>({...s,easy}));const start=d=>{if(d&&Array.isArray(d.l)){const{easy:y=true,...q}=d;s={t:4,i:0,...q};s.C||=wedges();easy=y;look2()}draw();new ResizeObserver(map).observe($('map'));new ResizeObserver(()=>{if(view!=='ring'){const R=calc();straight(R,used(R))}}).observe($('flatBox'));document.fonts?.ready.then(map);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',map);new MutationObserver(map).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})};
+h?.ready?h.ready(start):start(h?.data);
+}</script></body></html>
