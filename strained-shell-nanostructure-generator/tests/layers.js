@@ -139,8 +139,8 @@ run(async check => {
       stretch: Math.max(...M.measure(sys, rel.X).stretch)
     }));
     check(
-      'gear with a hub, H only',
-      good(plain) && made.elements === 'C,H' && !made.chain && made.stretch < 0.055,
+      'gear with a long hub',
+      good(plain) && made.elements === 'C,H,N,O' && !made.chain && made.stretch < 0.055,
       JSON.stringify(made) + plain
     );
 
@@ -177,6 +177,64 @@ run(async check => {
   }
 
   if (wants(4)) {
+    // Cut ends of an endless part with slanted teeth: there, too, two C bond to each other in place of two clashing H.
+    for (const [d, name, even] of [
+      ['110', 'thin6', true],
+      ['110', 'thin6', false],
+      ['100', 'gear', true]
+    ]) {
+      await page.evaluate(
+        ([d, name, even]) => {
+          openExample(d, name);
+          $('patch').value = 'dimer';
+          $('even').checked = even;
+          wanted = { ...wanted, sheet: 66 };
+          update();
+        },
+        [d, name, even]
+      );
+      await ready();
+      const least = await page.evaluate(() => {
+        const A = assemble(rel.X, false, 12, sys),
+          host = {},
+          hs = [];
+        for (let q = 0; q < 2 * A.bond.length; q++) if (A.el[A.ends[q]] === 'H') host[A.ends[q]] = A.ends[q ^ 1];
+        for (let i = 0; i < A.count; i++) if (A.el[i] === 'H') hs.push(i);
+        let least = 9;
+        for (const i of hs)
+          for (const j of hs)
+            if (i < j && host[i] !== host[j])
+              least = Math.min(least, Math.hypot(...[0, 1, 2].map(q => A.pos[3 * i + q] - A.pos[3 * j + q])));
+        return least;
+      });
+      check(`no clashing H on cut ends, ${d} ${name}${even ? ', cut flat' : ''}`, least > 1.7, least.toFixed(2));
+    }
+    await page.evaluate(() => ($('even').checked = false));
+    // Two C bonded to each other in place of two H: pairs that would tear get an O or N between them, or their H back.
+    await load('ratio3');
+    await page.selectOption('#patch', 'dimer');
+    await ready();
+    const mended = await page.evaluate(() => {
+      const s = M.measure(sys, rel.X).stretch;
+      return [
+        sys.bonds.filter((b, i) => s[i] > b.par.limit).length,
+        M.closeH(sys, rel.X, 1.7).length,
+        sys.dimers > 0,
+        sys.apart?.size > 0 && sys.filled > 0,
+        rel.done
+      ].join();
+    });
+    check('no torn bond and no H too close next to dimers', mended === '0,0,true,true,true', mended);
+    // Thin in the middle, thicker at the rim, thickest at the hub.
+    for (const [name, deep, most] of [
+      ['ratio3', '1, 1, 2 crystal slices, 1, 1', 6],
+      ['ratio5', '1, 1, 1, 1, 1', 5]
+    ]) {
+      const t = await load(name),
+        high = await page.evaluate(() => 100 * Math.max(...M.measure(sys, rel.X, false).stretch));
+      check(`gear with a small, taller hub, ${name}`, good(t) && t.startsWith(deep) && (await page.evaluate(() => sys.pieces)) === 1, t);
+      check('no bond is stretched too far', high < most, high.toFixed(1));
+    }
     // The largest stretch of examples with layers. In gears of C and H only, C pairs that lost their clashing H sit in the corners between layers and are stretched the most. The Morse limit is 21.8 %.
     for (const [name, most] of [
       ['lantern', 0.14],
@@ -221,13 +279,20 @@ run(async check => {
       );
       // The uncoiled version of a long screw takes minutes, so that only its start is checked.
       await page.click('[data-what=flat]');
-      await page.waitForFunction(() => /Relaxing the uncoiled/.test($('busy').textContent), null, { timeout: 20000 });
+      await page.waitForFunction(() => easeFor === 'flat' && /Relaxing/.test($('busy').textContent), null, { timeout: 20000 });
       const before = await page.evaluate(() => straight.E);
       await page.waitForTimeout(3000);
       await page.click('#easeStop');
       const after = await page.evaluate(() => straight.E);
       check('its uncoiled version relaxes too', after > 0 && after < before && /Stopped/.test(await text('busy')), [before, after]);
+      const seat = () => page.evaluate(() => $('easeRow').closest('figure').id);
+      const under = await seat();
       await page.click('[data-what=ring]');
+      check(
+        'the bar stands under the picture that is shown',
+        [under, await seat()].join() === 'flatFig,relaxedFig',
+        [under, await seat()].join()
+      );
     }
     await page.click('[data-add="1"]');
     const two = await ready();

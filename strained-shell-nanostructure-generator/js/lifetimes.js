@@ -48,11 +48,18 @@ const atomColour = l => (l === -Infinity ? PURPLE : timeColour(l));
 // 0 means not computed yet. A bond without any barrier gets a tiny one.
 let hold = [],
   holding = 0;
-const holdOf = q => hold[q] || 0;
+// The barriers belong to analysis 2 and are only worked out while it is chosen.
+const withPush = () => $('colour').value === 'len',
+  holdOf = q => (withPush() && hold[q]) || 0;
 function holdAll() {
   clearTimeout(holding);
   if (!sys) return;
   if (easeOn) return void (unsettled = true);
+  if (!withPush()) {
+    unsettled = false;
+    if (!easeOff) $('busy').textContent = '';
+    return pullAll();
+  }
   const s = sys,
     Y = rel.X,
     T = +$('temp').value || 300,
@@ -100,7 +107,9 @@ function holdAll() {
       s.held.add(q);
       todo.shift();
     }
-    if (!easeOff) $('busy').textContent = todo.length > 3 ? `Opening bond ${all - todo.length} of ${all}` : '';
+    if (!easeOff)
+      $('busy').textContent =
+        todo.length > 3 ? `Analysis 2: opening bond ${(all - todo.length + 1).toLocaleString('en')} of ${all.toLocaleString('en')}` : '';
     if (todo.length) {
       holding = setTimeout(go);
       if (Date.now() - drawn > Math.max(1500, 8 * cost)) {
@@ -127,20 +136,32 @@ function pullAll() {
   if ($('colour').value !== 'out' || !sys || easeOn || pulled.of === sys) return;
   const s = sys,
     Y = rel.X,
-    list = [];
+    list = s.atoms.map(() => null),
+    // Atoms with the fewest neighbours first. They usually come out most easily, and the others can then stop early.
+    todo = list
+      .map((_, i) => [i, M.looseEnds(s, i)?.length])
+      .filter(([, n]) => n)
+      .sort((a, b) => a[1] - b[1])
+      .map(([i]) => i),
+    hottest = Math.max(...[...$('temp').options].map(o => +o.value)),
+    grey = (AGE + 3 + M.attempts(hottest)) * Math.LN10 * M.KB * hottest; // above this an atom stays grey at every temperature of the menu
   let i = 0,
+    least = Infinity,
     job = null;
   const go = () => {
     if (s !== sys) return;
-    for (const start = Date.now(); i < s.atoms.length && Date.now() - start < 14;) {
-      job ||= M.pullingSteps(s, Y, i);
+    for (const start = Date.now(); i < todo.length && Date.now() - start < 14;) {
+      job ||= M.pullingSteps(s, Y, todo[i], Math.max(least, grey));
       const o = job.next();
       if (!o.done) continue;
-      list[i++] = o.value;
+      list[todo[i++]] = o.value;
+      least = Math.min(least, o.value);
       job = null;
     }
-    if (!easeOff) $('busy').textContent = i < s.atoms.length ? `Pulling out atom ${i + 1} of ${s.atoms.length}` : '';
-    if (i < s.atoms.length) pulling = setTimeout(go);
+    if (!easeOff)
+      $('busy').textContent =
+        i < todo.length ? `Analysis 3: pulling out atom ${(i + 1).toLocaleString('en')} of ${todo.length.toLocaleString('en')}` : '';
+    if (i < todo.length) pulling = setTimeout(go);
     else {
       pulled = { of: s, list };
       paintAll();

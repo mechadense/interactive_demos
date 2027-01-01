@@ -69,6 +69,53 @@ run(async check => {
   await page.waitForTimeout(500);
   const linked = await page.evaluate(() => [dir, shape, !!$('relaxedFig').offsetParent, scrollY > 0].join());
   check('a link opens an example', linked === '110,lantern,true,true', linked);
+  // The address names the open example and forgets it after a change.
+  const address = () => page.evaluate(() => location.hash);
+  const wait = () => page.waitForTimeout(700);
+  check('address after a link', (await address()) === '#110-lantern', await address());
+  const lost = [];
+  for (const [d, k] of await page.evaluate(() => Object.keys(DIRNAME).flatMap(d => Object.keys(EXAMPLES[d]).map(k => [d, k])))) {
+    await page.evaluate(([d, k]) => openExample(d, k), [d, k]);
+    await page.waitForTimeout(150);
+    if ((await address()) !== `#${d}-${k}`) lost.push(`${d}-${k}: ${await address()}`);
+  }
+  check('every example shows its address', !lost.length, lost.join());
+  await page.click('#browse');
+  await page.click('[data-example="110:gear"]');
+  await wait();
+  check('address after a click in the gallery', (await address()) === '#110-gear', await address());
+  await page.click('[data-tab=pairs]');
+  const inPairs = await address();
+  await page.click('[data-tab=rings]');
+  check('address follows the tabs', [inPairs, await address()].join() === '#pairs,#110-gear', [inPairs, await address()].join());
+  await page.evaluate(() => {
+    $('patch').value = 'none';
+    $('patch').dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await wait();
+  check('no example in the address after a change', (await address()) === '#rings', await address());
+  await page.evaluate(() => (location.hash = '#110-gear-Si'));
+  await wait();
+  check(
+    'a pasted link opens, with its crystal',
+    (await page.evaluate(() => [dir, shape, mat, location.hash].join())) === '110,gear,Si,#110-gear-Si',
+    await address()
+  );
+  await page.evaluate(() => (location.hash = '#110-year'));
+  await wait();
+  await page.evaluate(() => (location.hash = '#110-gear'));
+  await wait();
+  check('diamond again without a crystal in the link', (await page.evaluate(() => [shape, mat].join())) === 'gear,C');
+  // From Pairs to a moving pair on the Rings page and back with the browser.
+  await page.click('[data-tab=pairs]');
+  await wait();
+  await page.selectOption('#pairList', 'worm');
+  await wait();
+  const jumped = await address();
+  await page.goBack();
+  await wait();
+  const returned = [await address(), await page.isVisible('#pairs')].join();
+  check('address on the way from Pairs and back', [jumped, returned].join() === '#110-worm,#pairs,true', [jumped, returned].join());
   check('no script errors', !errors.length, errors.join('\n'));
   await browser.close();
 });

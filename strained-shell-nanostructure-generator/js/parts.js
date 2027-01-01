@@ -108,8 +108,9 @@ function makePart({ dir: d, key, design, mat: crystal, teeth, inner, half, even 
     });
     if (!S) return null;
     S.mat = crystal;
-    const R = M.relax(S, isSteps() ? 5000 : 3000, 2500),
-      { shape, rig } = shapeOf(S, R.X, half, z);
+    const R = M.relax(S, isSteps() ? 5000 : 3000, 2500);
+    S.again = null; // from here on its atoms stay the same
+    const { shape, rig } = shapeOf(S, R.X, half, z);
     const [t, w] = S.cell; // w is zero for a single ring
     made = {
       circles: !z,
@@ -175,9 +176,7 @@ function dressPart(p, looks, paint, hide) {
 // Shows one of the moving pairs that only exist on the Rings page.
 function showExample(key) {
   if (mat !== 'C') setMaterial('C');
-  if (dir !== '110') go('110');
-  load(key);
-  update();
+  openExample('110', key);
   legend();
   $('whatRow').scrollIntoView();
 }

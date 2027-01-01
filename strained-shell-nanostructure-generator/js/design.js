@@ -187,6 +187,7 @@ const Design = (() => {
       mirror: !!o.mirror,
       closed: o.closed !== false,
       flat: !!o.flat,
+      renewed: o.surface === 'h',
       second: partOf(o.second, ['parallel', 'crossed', 'nut', 'worm']),
       rack: partOf(o.rack, ['crossed', 'parallel']),
       design: {
@@ -203,7 +204,7 @@ const Design = (() => {
         wrap: o.ring,
         width: String(o.width),
         starts: String(o.starts),
-        patch: String(o.surface || 'swap'),
+        patch: o.surface === 'h' ? 'dimer' : String(o.surface || 'swap'), // 'h' let clashes stay, up to January 2027
         extrude: !list && o.length ? Object.fromEntries(LENGTH.map(k => [k, whole(o.length[k]) ? o.length[k] : 0])) : null
       }
     };

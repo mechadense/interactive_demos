@@ -146,6 +146,39 @@ const stack = (teeth, count, floor, thick, tooth) => {
     '100'
   ];
 };
+/* A big gear on a small hub: rings of four atom layers and between them a pillar at every place where two lattices line up, with several teeth and pillars in one stripe.
+   width: slices of the stripe, teeth: in the stripe, high and tip: height of a tooth in atom layers and its width in half slices, lost: slices fewer from ring to ring, tops: outermost atom layer of every ring.
+   deep: crystal slices along the axis that [hub, rim, all rings] have, rims: number of rings in the thicker rim, hubs: in the hub. */
+const spokes = (name, starts, { width, teeth, high, tip, lost, tops, deep: [hub, rim, all], rims, hubs }) => {
+  const slices = lost.reduce((all, l) => [...all, all.at(-1) - l], [width]),
+    lines = lost.map((_, i) => Math.floor((tops[i] - 3 + tops[i + 1]) / 2) + 0.5),
+    pitch = width / teeth;
+  // from the middle of the nearest tooth or pillar, in slices
+  const off = (h, gap) => Math.abs(h - gap * Math.round(h / gap));
+  const fill = (x, y) => {
+    const z = Math.round(y / 0.89175),
+      h = Math.round(x / 1.2611) / 2;
+    if (z > 0) return z <= high && off(h, pitch) <= (tip + high - z) / 4 + 0.01;
+    const i = tops.findLastIndex(t => z <= t); // the ring here or next further out
+    if (z >= tops[i] - 3) return true;
+    if (i === lost.length) return false;
+    const gap = slices[z > lines[i] ? i : i + 1] / lost[i],
+      foot = Math.min(z - tops[i + 1], tops[i] - 3 - z) < 2 ? 0.25 : 0; // wider where it meets a ring
+    return off(h, gap) <= Math.min(0.5 + Math.abs(z - lines[i]) / 6 + foot, gap * 0.36) + 0.01;
+  };
+  fill.reach = 45 - Math.min(0, 35 + tops.at(-1) * 0.89175); // Å, down to the hub
+  // One atom layer more on the hub than its rings have. Without it the O bridges on its outside would be stretched by 7 to 8 %.
+  const inner = y => Math.round(y / 0.89175) <= tops.at(-hubs) + 1,
+    both = (x, y) => inner(y) || Math.round(y / 0.89175) >= tops[rims - 1] - 3,
+    layers = [
+      [(hub - rim) / 2, (x, y) => inner(y)],
+      [(rim - all) / 2, both],
+      [all],
+      [(rim - all) / 2, both],
+      [(hub - rim) / 2, (x, y) => inner(y)]
+    ];
+  return [name, fill, 'steps', 0, starts, 'swap', width, false, '', { line: lines, lost }, '100', false, layers];
+};
 const FLANK = wedge(8, 9, 5, 4),
   FINE = FLANK,
   RIBS = (x, y) => FLANK(x, y) && Math.abs(Math.round(x / 1.2611)) <= 24;
@@ -287,6 +320,28 @@ const EXAMPLES = {
     high2: ['Straight gear, high teeth, two lattices', ...stack(24, 2, 5, 5, wedge(12, 13, 5, 7)).slice(1)],
     stack4: stack(20, 4, 5, 4),
     stack6: stack(20, 6, 5, 4),
+    ratio3: spokes('16 teeth on a small, taller hub, 3 times smaller', 8, {
+      width: 12,
+      teeth: 2,
+      high: 6,
+      tip: 5,
+      lost: [3, 3, 2],
+      tops: [0, -11, -22, -29],
+      deep: [6, 4, 2],
+      rims: 1,
+      hubs: 2
+    }),
+    ratio5: spokes('16 teeth on a small, taller hub, 5 times smaller', 8, {
+      width: 20,
+      teeth: 2,
+      high: 8,
+      tip: 7,
+      lost: [4, 4, 3, 3, 2],
+      tops: [0, -14, -29, -39, -50, -58],
+      deep: [5, 3, 1],
+      rims: 2,
+      hubs: 2
+    }),
     mixed: [
       'Germanium teeth on a silicon ring',
       SOLID,
@@ -351,8 +406,8 @@ const EXAMPLES = {
     wide: ['Straight gear, high teeth', wedge(12, 13, 5, 7), 'sheet', 0, 24, 'swap', 12, true],
     inner: ['Ring with teeth pointing inward', wedge(10, 9, 5, 4), 'sheet', 0, 30, 'swap', 10, true, '', null, undefined, true],
     pump: ['Ring with high teeth pointing inward', wedge(14, 15, 5, 7), 'sheet', 0, 25, 'swap', 14, true, '', null, undefined, true],
-    shaft: ['Drexler’s large bearing, inner part', SHAFT, 'rod', 34, 0, 'h'],
-    housing: ['Drexler’s large bearing, outer part', HOUSING, 'rod', 46, 0, 'h', , , '', null, undefined, true],
+    shaft: ['Drexler’s large bearing, inner part', SHAFT, 'rod', 34, 0, 'dimer'],
+    housing: ['Drexler’s large bearing, outer part', HOUSING, 'rod', 46, 0, 'dimer', , , '', null, undefined, true],
     journal: ['Slide bearing, inner part', wedge(12, 8, 4, 8, 12), 'sheet', 240, 0, 'swap', 12, true],
     sleeve: ['Slide bearing, outer part', wedge(12, 8, 4, 8), 'sheet', 261, 0, 'swap', 12, true, '', null, undefined, true],
     spline: ['Large ring with 24 teeth inward', wedge(14, 14, 5, 7), 'sheet', 0, 24, 'swap', 14, true, '', null, undefined, true],
@@ -463,12 +518,12 @@ const EXAMPLES = {
     slanted: ['Slanted gear, trapezoid teeth', TRAP, 'sheet', 28, 40, 'swap', 4, false, '', null, '110'],
     gear: ['Straight gear, trapezoid teeth', TRAP, 'sheet', 0, 40, 'swap', 4, false, '', null, '110'],
     hubH: [
-      'Straight gear with a long hub, H only',
+      'Straight gear with a long hub',
       tooth(4, 0, 4.8, 9.5, 0.5, 0.36, 0.1),
       'sheet',
       0,
       16,
-      'h',
+      'swap',
       4,
       false,
       '',
@@ -509,6 +564,7 @@ function load(name) {
   tiers = null;
   extrude = null;
   lines = hidden = null;
+  active = 0;
   shape = name;
   $('wrap').value = lastWrap = wrap;
   outward = e[10] ? M.OUT.findIndex(v => family(v) === e[10]) : typeof fill === 'string' ? 1 : 0;
@@ -527,7 +583,7 @@ function load(name) {
   const list =
     typeof fill === 'string'
       ? M.buildRod(fill)
-      : FIELD.filter(p => Math.hypot(...flat(p)) < 45 * size()).filter(p =>
+      : FIELD.filter(p => Math.hypot(...flat(p)) < (fill.reach || 45) * size()).filter(p =>
           fill.local ? fill(dot(p, along) * U0, dot(p, out) * U0, s) : fill(...flat(p).map(v => v / size()))
         );
   sites = new Map((wrap === 'rod' ? M.clean(list) : list).map(p => [p.join(), { p, el: 'C' }]));
@@ -559,11 +615,13 @@ function load(name) {
     oblique = true;
   }
   if (two) {
+    const at = [two.line].flat(), // one entry where further lines follow at the same distance
+      count = Math.max(at.length, (two.stack || 2) - 1);
     lines = {
-      in: [two.line],
+      in: at,
       out: [],
-      want: { in: (two.stack || 2) - 1, out: 0 },
-      lost: { in: Array((two.stack || 2) - 1).fill(two.lost), out: [] },
+      want: { in: count, out: 0 },
+      lost: { in: Array.isArray(two.lost) ? [...two.lost] : Array(count).fill(two.lost), out: [] },
       mats: { in: crystals ? crystals.slice(1) : [], out: [] }
     };
   }
@@ -965,6 +1023,17 @@ const crystalsNow = () =>
   (tiers ? tiers.list.map((_, i) => linesIn(i)) : [lines]).map(l =>
     Object.fromEntries([0, ...(isSteps() && l ? linesOf(l) : []).map(o => o.index)].map(i => [i, crystalOf(i, l)]))
   );
+// Small print beside the chosen surface passivation.
+function explainPatch() {
+  const t = {
+    swap: `Clashing H go, their parent ${said('C')} becomes ${said('N')} or ${said('O')}.`,
+    fill: `Clashing H go, ${said('O')} or ${said('N')} fills the empty site there.`,
+    dimer: `Clashing H go, some ${said('C')} bond to each other. ${said('O')} or ${said('N')} only where that would tear.`,
+    radical: 'Clashing H go, radicals stay.',
+    none: 'No H, all open bonds stay.'
+  };
+  $('patchSays').textContent = t[$('patch').value] || '';
+}
 // Everything that names crystals: one for the whole part, or one for each lattice.
 function showCrystals() {
   const all = [0, ...(isSteps() && lines ? linesOf() : []).map(l => l.index)].sort((a, b) => b - a),
@@ -974,21 +1043,21 @@ function showCrystals() {
   document.querySelectorAll('[data-mat]').forEach(b => b.setAttribute('aria-pressed', !mixed && b.dataset.mat === mat));
   $('mixed').hidden = !mixed;
   $('mixed').textContent = `${listed(all.map(i => CRYSTAL[crystalOf(i)]))}, from the outside in. A button here changes all lattices.`;
-  $('activeRow').hidden = !mixed;
-  if (mixed)
+  $('activeRow').hidden = all.length < 2;
+  if (all.length > 1)
     $('activeRow').innerHTML =
-      'Draw in lattice ' +
-      all.map(i => `<button data-active="${i}" aria-pressed="${i === active}">${numbered(i)} ${CRYSTAL[crystalOf(i)]}</button>`).join(' ');
+      '<span title="It has its true width in the sketch. The others are stretched or squeezed to match it.">Active lattice</span> ' +
+      all
+        .map(
+          i =>
+            `<button data-active="${i}" aria-pressed="${i === active}">${numbered(i)}${mixed ? ' ' + CRYSTAL[crystalOf(i)] : ''}</button>`
+        )
+        .join(' ');
   $('weakPair').textContent = `${said('O')}–${said('O')} and ${said('N')}–${said('O')}`;
   document.querySelectorAll('.repN').forEach(e => (e.textContent = said('N')));
   document.querySelectorAll('.repO').forEach(e => (e.textContent = said('O')));
   document.querySelectorAll('.rep').forEach(e => (e.textContent = `${said('N')} and ${said('O')}`));
-  const t = {
-    swap: `clashing H, parent ${said('C')} becomes ${said('N')} or ${said('O')}`,
-    fill: `clashing H, ${said('O')} or ${said('N')} fills the empty site there`,
-    dimer: `clashing H leave, some ${said('C')} bond to each other`
-  };
-  for (const o of $('patch').options) if (t[o.value] && o.textContent !== t[o.value]) o.textContent = t[o.value];
+  explainPatch();
 }
 // The brush draws in one lattice at a time, with the elements of its crystal. The own atom and its two best replacements turn into those of the new crystal, any other element stays the same.
 function activate(i) {
@@ -1069,8 +1138,11 @@ function go(name, wrap) {
   const fits = k => EXAMPLES[dir][k] && (!wrap || EXAMPLES[dir][k][2] === wrap);
   load(fits(shape) ? shape : Object.keys(EXAMPLES[dir]).find(k => fits(k) && (k === 'gear' || k.startsWith('step'))) || 'thin');
 }
+// The example that is open, for the address of the page. look: the drawing and settings right after opening.
+let linked = null;
 function openExample(d, name) {
   if (d !== dir) go(d);
   load(name);
+  linked = { example: `${d}-${name}`, look: null };
   update();
 }

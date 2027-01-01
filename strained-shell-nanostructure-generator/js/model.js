@@ -817,7 +817,7 @@ const Model = (() => {
         t = mapPoint(sys, site, 1);
       return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, layer(rod[w.i], vec)), 'H')].r), site: w };
     });
-    if (o.patch === 'fill' || o.patch === 'dimer') hs = bridge(sys, hs, o.clash, o.patch === 'dimer');
+    if (o.patch === 'fill' || o.patch === 'dimer') hs = bridge(sys, hs, o.clash, o.patch === 'dimer', o.apart);
     let pairs = [];
     sys.still ||= motion(sys);
     for (const [m, n, id] of closePairs(
@@ -901,13 +901,30 @@ const Model = (() => {
     return finish(sys);
   }
 
+  // A part with dimers can be made once more with some of them left out, even when the drawing has changed meanwhile. apart: [atom, atom, step] of the pairs that get an O or N between them ('O') or stay two C with H ('H').
+  function remade(make, o) {
+    if (o.patch !== 'dimer') return make(o);
+    const asked = new Map(),
+      elements =
+        o.elements &&
+        (p => {
+          const k = p.join();
+          if (!asked.has(k)) asked.set(k, o.elements(p));
+          return asked.get(k);
+        }),
+      again = apart => make({ ...o, elements, apart }),
+      first = again(null),
+      name = s => s && Object.assign(s, { again: apart => name(again(apart)) });
+    return name(first);
+  }
   /* Two H can clash although they point at two different empty sites. These sites are neighbours, and the clash lies between them. One O there, bonded to both parents, takes the place
-     of both H. Three H that all clash with each other get one N. H are paired until no two clashing H are left without a bridge. dimer: no atom is added, two parents that share an empty site bond to each other instead. Each parent gets one such bond at most: it pulls the two away from their other neighbours, so every second clash is enough. Returns the H that stay. */
-  function bridge(sys, hs, reach, dimer) {
+     of both H. Three H that all clash with each other get one N. H are paired until no two clashing H are left without a bridge. dimer: no atom is added, two parents that share an empty site bond to each other instead. Each parent gets one such bond at most: it pulls the two away from their other neighbours, so every second clash is enough. Pairs in `apart` get an O or N instead. Returns the H that stay. */
+  function bridge(sys, hs, reach, dimer, apart) {
     const { atoms, bonds } = sys,
       near = hs.map(() => []),
       gone = new Set(),
       paired = new Set(), // parents that have a dimer bond
+      spare = [], // H whose parents cannot hold a bond to each other
       step = (a, b) => a + b - HERE, // one step after the other
       tied = new Set(bonds.flatMap(b => [[b.i, b.j, b.id].join(), [b.j, b.i, back(b.id)].join()]));
     sys.still ||= motion(sys);
@@ -921,6 +938,10 @@ const Model = (() => {
       // A dimer needs two parents that share an empty site. Others would form a ring of four, which the model tears open again.
       const [a, b] = [hs[m].site, hs[n].site];
       if (dimer && (a.q.join() !== b.q.join() || a.q.own !== b.q.own || a.id !== step(id, b.id))) continue;
+      if (dimer && apart?.has([hs[m].i, hs[n].i, id].join())) {
+        if (apart.get([hs[m].i, hs[n].i, id].join()) !== 'H') spare.push([m, n, id]);
+        continue;
+      }
       const far = len(add(place(sys, hs[n].pos, id), hs[m].pos, -1));
       near[m].push({ n, id, far });
       near[n].push({ n: m, id: back(id), far });
@@ -928,8 +949,8 @@ const Model = (() => {
     const free = m =>
         near[m].filter(v => !gone.has(v.n) && !(dimer && (paired.has(hs[m].i) || paired.has(hs[v.n].i) || hs[m].i === hs[v.n].i))),
       // list: [H, its copy], the first one in its own place
-      put = list => {
-        if (dimer) {
+      put = (list, bond = dimer) => {
+        if (bond) {
           const [[m], [n, id]] = list,
             i = hs[m].i,
             j = hs[n].i;
@@ -999,6 +1020,16 @@ const Model = (() => {
         [best.m, HERE],
         [best.v.n, best.v.id]
       ]);
+    }
+    // Where such a bond would tear, one O closes the empty site between the two, or one N if a third H is left that points there.
+    for (const [m, n, id] of spare) {
+      if (gone.has(m) || gone.has(n)) continue;
+      const third = spare
+        .flatMap(([a, b, to]) => (a === m && b !== n ? [[b, to]] : b === m && a !== n ? [[a, back(to)]] : []))
+        .find(([k]) => !gone.has(k));
+      const from = [[m, HERE], [n, id], ...(third ? [third] : [])];
+      put(from, false);
+      atoms[atoms.length - 1].plug = from.flatMap(([a, x]) => from.map(([b, y]) => [hs[a].i, hs[b].i, step(back(x), y)].join()));
     }
     return hs.filter((_, m) => !gone.has(m));
   }
@@ -1184,6 +1215,7 @@ const Model = (() => {
   function flatten(sys) {
     const S = Object.create(sys);
     S.flat = true;
+    S.again = null; // its bonds are those of the ring
     if (sys.dimers) S.closing = CLOSING;
     if (sys.block) S.loose = !sys.bonds.some(b => KL(b.id)[0]); // teeth that do not touch keep their distance
     S.mapped = Float64Array.from([...sys.straight.flat(), 0, 0, 0]);
@@ -1534,7 +1566,33 @@ const Model = (() => {
   /* The atoms of a new dimer start about 2.5 Å or more apart, where a bond hardly pulls any more. For the first steps these bonds get a much deeper and wider well of the same stiffness,
      which draws the atoms together. Then the usual bond takes over. So a dimer that ends up open could not hold its atoms. */
   const CLOSING = 400;
+  /* A dimer that tears open, or that tears a bond next to it, would leave two open bonds. An O or N takes the empty site between its two C instead, and where that tears as well, the two C keep their H. The part is made anew without this dimer, in the same object,
+     and relaxes once more, until all bonds hold. */
+  const MENDS = 10;
   function relax(sys, maxIter = 3000, maxMs = 3000, from = sys.mapped, memory = []) {
+    const start = Date.now(),
+      r = calmDown(sys, maxIter, maxMs, from, memory);
+    if (!r.done || !sys.again || !(sys.dimers || sys.filled) || (sys.mends || 0) >= MENDS) return r;
+    const { stretch } = measure(sys, r.X),
+      torn = sys.bonds.filter((b, i) => stretch[i] > b.par.limit),
+      weak = new Set(torn.flatMap(b => [b.i, b.j])),
+      bad = sys.bonds.filter(b => b.dimer && (torn.includes(b) || weak.has(b.i) || weak.has(b.j))),
+      // An O or N is stiff, so it can also tear a bond one atom further on.
+      near = new Set([...weak, ...sys.bonds.flatMap(b => (weak.has(b.i) || weak.has(b.j) ? [b.i, b.j] : []))]),
+      loose = sys.atoms.filter((a, i) => a.plug && near.has(i));
+    if (!bad.length && !loose.length) return r;
+    const apart = new Map(sys.apart),
+      mends = (sys.mends || 0) + 1,
+      kept = (sys.kept || 0) + loose.length, // places where the H stay
+      { layers, mat } = sys;
+    for (const b of bad) apart.set([b.i, b.j, b.id].join(), 'O').set([b.j, b.i, back(b.id)].join(), 'O');
+    for (const a of loose) for (const k of a.plug) apart.set(k, 'H');
+    const next = sys.again(apart);
+    for (const k of Object.keys(sys)) delete sys[k];
+    Object.assign(sys, next, { apart, mends, kept, layers, mat });
+    return relax(sys, maxIter, Math.max(50, maxMs - (Date.now() - start)));
+  }
+  function calmDown(sys, maxIter, maxMs, from, memory) {
     if (!sys.closing) return descend(sys, maxIter, maxMs, from, memory);
     const start = Date.now(),
       own = sys.bonds.filter(b => b.dimer).map(b => [b, b.par]);
@@ -2153,12 +2211,21 @@ const Model = (() => {
     way[0].push(way[0][2]);
     return { way, top, summit, atoms: c.free.length };
   }
-  /* Pull atom i out of the surface, away from all its neighbours, while everything around it settles. H on the atom goes along. Gives the largest energy on the way in eV,
-     or null for atoms inside, which have four neighbours besides H. */
-  function* pullingSteps(sys, X, i, far = 3.2, step = 0.2) {
+  /* The neighbours of atom i besides H, if it can come loose. Left out are atoms inside, which have four, and crystal atoms held by three of them and an H.
+     In the ten cases checked those are among the most firmly held. Radicals, with an open bond in place of the H, stay in. With dimers they all stay in, since the strained bond of a dimer gives way more easily. */
+  function looseEnds(sys, i) {
     const at = (sys.around ||= links(sys))[i],
-      heavy = at.filter(([j]) => sys.atoms[j].el !== 'H');
-    if (sys.atoms[i].el === 'H' || heavy.length > 3 || !heavy.length) return null;
+      heavy = at.filter(([j]) => sys.atoms[j].el !== 'H'),
+      el = sys.atoms[i].el;
+    return el === 'H' || heavy.length > 3 || !heavy.length || (el === 'C' && heavy.length === 3 && at.length > 3 && !sys.dimers)
+      ? null
+      : heavy;
+  }
+  /* Pull atom i out of the surface, away from all its neighbours, while everything around it settles. H on the atom goes along. Gives the largest energy on the way in eV,
+     or null for atoms that looseEnds leaves out. Stops early once the energy is above `enough`. */
+  function* pullingSteps(sys, X, i, enough = Infinity, far = 3.2, step = 0.2) {
+    const heavy = looseEnds(sys, i);
+    if (!heavy) return null;
     const q = heavy[0][2],
       c = piece(sys, X, q, 4),
       [a, b] = c.bonds[c.main],
@@ -2181,6 +2248,7 @@ const Model = (() => {
       for (const o of own) for (let d = 0; d < 3; d++) Y[3 * o + d] += (step * away[d]) / l;
       Y = settle(c, Y, 0, 0, 1e-2, 400).X;
       top = Math.max(top, pieceEnergy(c, Y, G));
+      if (top > enough) break;
       yield;
     }
     return top;
@@ -2267,9 +2335,10 @@ const Model = (() => {
     opening,
     openingSteps,
     pullingSteps,
+    looseEnds,
     buildRod,
-    makeSystem,
-    makeStack,
+    makeSystem: o => remade(makeSystem, o),
+    makeStack: o => remade(makeStack, o),
     back,
     REACH,
     flatten,

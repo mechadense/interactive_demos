@@ -36,16 +36,21 @@ function info(name, m, rel) {
     }
   });
   if (name === 'relaxed') {
-    const lone = $('colour').value === 'lone',
-      best = lone ? Math.min(...sys.bonds.map((b, q) => M.survival(b.par, m.stretch[q], T))) : worst,
-      open = T && unsettled && !lone,
-      c = open ? [214, 220, 230] : atomColour(best),
-      dark = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 140;
+    // What the chosen colours are about: the bond of analysis 1 or 2, the atom of analysis 3, or the angles.
+    const how = $('colour').value,
+      open = T && (how === 'len' ? unsettled : how === 'out' && pulled.of !== sys),
+      least = how === 'out' && !open ? Math.min(...pulled.list.filter(E => E !== null)) : 0,
+      best = how === 'out' ? (T && !open ? outLife(least) : Infinity) : worst,
+      c = open || how === 'ang' ? [214, 220, 230] : how === 'out' && !T ? GREY : atomColour(best),
+      dark = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 140,
+      at = T ? ` at ${T} K` : '',
+      says = open ? 'still computing …' : T ? lifetime(best) + WRONG : best === -Infinity ? 'breaks' : 'holds';
     $('badge').hidden = false;
     $('badge').style.background = css(c);
     $('badge').style.color = dark ? '#fff' : '#10131a';
     $('badge').textContent =
-      `Worst bond${T ? ` at ${T} K` : ''}: ${open ? 'still computing …' : T ? lifetime(best) + WRONG : best === -Infinity ? 'breaks' : 'holds'}${lone && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
+      (how === 'ang' ? `Bond angles ${deg(m.lo)} to ${deg(m.hi)}` : `${how === 'out' ? 'Loosest atom' : 'Worst bond'}${at}: ${says}`) +
+      `${how === 'lone' && T ? ', constant pull' : ''}${sys.block && sys.clashing ? `, ${sys.clashing} H clash${sys.clashing > 1 ? 'es' : ''}` : ''}${sys.touching?.size ? ', layers touch' : ''}`;
   }
   const H = b => sys.atoms[b.i].el === 'H' || sys.atoms[b.j].el === 'H',
     count = e => sys.atoms.filter(a => a.el === e).length,
@@ -89,12 +94,13 @@ function info(name, m, rel) {
     );
   else {
     const E = name === 'mapped' ? M.energy(sys, sys.mapped, new Float64Array(sys.mapped.length)) : rel.E;
-    rows.push([`Weakest bond at ${T} K`, lifetime(worst)]);
-    if (name === 'relaxed' && T) {
+    const bonds = ['len', 'lone'].includes($('colour').value); // the other colours are not about bonds
+    if (bonds) rows.push([`Weakest bond at ${T} K`, lifetime(worst)]);
+    if (name === 'relaxed' && T && withPush()) {
       const s = m.stretch[weak];
       rows.push(['The same bond alone', lifetime(M.survival(sys.bonds[weak].par, s, T))]);
     }
-    if (T && isFinite(worst)) {
+    if (bonds && T && isFinite(worst)) {
       const [a, b] = M.survivalRange(sys.bonds[weak].par, m.stretch[weak], T, holdOf(weak));
       rows.push([
         'Error range',

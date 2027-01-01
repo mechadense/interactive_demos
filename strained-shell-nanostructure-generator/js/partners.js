@@ -254,6 +254,11 @@ function holdMate() {
   const found = partner,
     v = found?.mate;
   if (!v) return;
+  if (!withPush()) {
+    clearTimeout(pending.mate);
+    v.life = '';
+    return pairText();
+  }
   const S = v.sys,
     m = v.shape.m,
     worm = found.kind === 'worm',
@@ -374,7 +379,11 @@ $('gap').addEventListener('input', () => {
 $('rackGap').addEventListener('input', setRackGap);
 function holdStraight() {
   const v = straight;
-  if (v && scenes.flat)
+  if (v && scenes.flat && !withPush()) {
+    clearTimeout(pending.straight);
+    v.life = '';
+    infoFlat(scenes.flat.m);
+  } else if (v && scenes.flat)
     holdPart(
       'straight',
       { sys: v.S, X: v.X, m: scenes.flat.m, hold: v.hold },

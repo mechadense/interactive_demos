@@ -144,6 +144,29 @@ for (const box of [$('export'), $('exportFlat'), ...document.querySelectorAll('.
           : `ring-${names.C}-${dir}-${sys.N}x${sys.h ? Math.abs(sys.h) : 0}${partner?.mate ? '-' + partner.kind : partner?.best ? '-pair' : ''}.${kind}`;
     saveText(filename, data);
   });
+/* The address of the page names the open example, so that it can be copied: #110-gear, or #110-gear-Si with another crystal than diamond.
+   After any change of the drawing or its settings it is #rings again, because the link would show something else. */
+function ringsAddress() {
+  if (!linked) return '#rings';
+  if (!linked.look) {
+    linked.look = Design.write(designNow());
+    // Settings that an example leaves as they are must be the usual ones.
+    const usual =
+      $('clash').value === $('clash').defaultValue &&
+      ['single', 'weak', 'trim', 'ends', 'even'].every(k => $(k).checked === $(k).defaultChecked);
+    if (!usual) linked = null;
+  } else if (linked.look !== Design.write(designNow())) linked = null;
+  return linked ? `#${linked.example}${lent || mat === 'C' ? '' : '-' + mat}` : '#rings';
+}
+let addressRead = false; // the first pictures come before the end of the page has looked at the address
+function showAddress(hash) {
+  if (!addressRead || location.hash === hash) return;
+  try {
+    history.replaceState(null, '', hash);
+  } catch {
+    /* not allowed in every frame */
+  }
+}
 // The small file with only the drawing and its settings, see design.js.
 const designNow = () => {
   const p = pack(),
@@ -196,6 +219,7 @@ function showDesign(o) {
   $('trim').checked = o.trim;
   $('ends').checked = o.closed;
   $('even').checked = o.flat;
+  if (o.renewed) toast('This drawing was saved with H clashes left in. They are now resolved with "All hydro-halo, dimerization".');
   openPart(o);
 }
 $('saveDesign').onclick = () => {

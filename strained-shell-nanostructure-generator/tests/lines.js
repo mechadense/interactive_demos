@@ -122,6 +122,33 @@ run(async check => {
       await page.selectOption('#lost', String(n));
       await rest();
     };
+    // The active lattice has its true width in the sketch, and changing it leaves the ring alone.
+    const broad = () =>
+        page.evaluate(() => {
+          const t = flat(unit(part.step)),
+            all = FIELD.filter(p => latticeAt(p) === active && inStripe(p)),
+            along = (p, q) => (p[0] - q[0]) * t[0] + (p[1] - q[1]) * t[1],
+            a = all[0],
+            b = all.find(p => Math.abs(along(flat(p), flat(a))) > 1);
+          return Math.abs(
+            (along(b.g, a.g) * M.U) / along(flat(b), flat(a)) - (part.width / (part.width - lostTo(active))) * shareOf(active)
+          );
+        }),
+      ringNow = await state();
+    for (const i of [-3, -1, 0]) {
+      const [x, y] = await page.evaluate(i => {
+        $('sketch').scrollIntoView({ block: 'center' });
+        const c = $('sketch').getBoundingClientRect(),
+          m = marks.find(m => m.i === i);
+        return [c.left + m.x, c.top + m.y];
+      }, i);
+      await page.mouse.click(x, y);
+      await rest();
+      const now = await page.evaluate(() => active),
+        off = await broad();
+      check(`lattice ${i} is active and has its true width`, now === i && off < 1e-6, `${now}, ${off}`);
+    }
+    check('the ring stays the same', (await state()) === ringNow);
     const plain4 = await state();
     await lose(-2, 2);
     check('lost slices belong to one line', (await widths()) === '12,11,9,8', await widths());

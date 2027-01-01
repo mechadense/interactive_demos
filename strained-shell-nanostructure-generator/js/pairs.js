@@ -825,11 +825,7 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
     $('pairs').hidden = !open;
     $('rings').hidden = open;
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
-    try {
-      history.replaceState(null, '', open ? '#pairs' : '#rings');
-    } catch {
-      /* not allowed in every frame */
-    }
+    showAddress(open ? '#pairs' : ringsAddress());
     if (!open) {
       R.scales(null);
       return setTurning(false);
@@ -861,9 +857,9 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
   }
   $('back').onclick = back;
   addEventListener('popstate', () => {
-    if (location.hash === '#rings') {
-      if (open) tab('rings');
-    } else if (!open) back();
+    if (['', '#pairs'].includes(location.hash)) {
+      if (!open) back();
+    } else if (location.hash === '#rings' && open) tab('rings');
   });
   document.querySelectorAll('[data-tab]').forEach(
     b =>
@@ -873,13 +869,29 @@ ${s === 'B' ? '<div class="row"><label><input data-k="inner" type="checkbox"> Te
       })
   );
   if (['', '#rings', '#pairs'].includes(location.hash)) addEventListener('load', () => setTimeout(() => scrollTo(0, 0))); // the browser would jump past the warning and the colour scale
-  // A link such as #110-year opens that example and shows its picture.
-  const [, d, name] = location.hash.match(/^#(110|100|111)-(\w+)$/) || [];
-  if (Object.hasOwn(EXAMPLES[d] || {}, name))
-    addEventListener('load', () => {
-      openExample(d, name);
-      document.querySelector('#relaxedFig [data-paint=el]').click(); // looks like the picture in the gallery
-      setTimeout(() => $('relaxedFig').scrollIntoView());
-    });
+  // A link such as #110-year or #110-gear-Si opens that example and shows its picture.
+  const exampleIn = hash => {
+    const [, d, name, crystal = 'C'] = hash.match(/^#(110|100|111)-(\w+?)(?:-(C|Si|Ge))?$/) || [];
+    return Object.hasOwn(EXAMPLES[d] || {}, name) && { d, name, crystal };
+  };
+  function follow({ d, name, crystal }) {
+    lent = null;
+    setMaterial(crystal);
+    openExample(d, name);
+    document.querySelector('#relaxedFig [data-paint=el]').click(); // looks like the picture in the gallery
+    setTimeout(() => $('relaxedFig').scrollIntoView());
+  }
+  const wantedExample = exampleIn(location.hash);
+  addressRead = true;
+  // Another link typed or pasted into the address of the open page.
+  addEventListener('hashchange', () => {
+    const { hash } = location,
+      e = exampleIn(hash);
+    if (!e) return;
+    if (open) tab('rings');
+    showAddress(hash); // the tab has put its own there
+    follow(e);
+  });
+  if (wantedExample) addEventListener('load', () => follow(wantedExample));
   else if (location.hash !== '#rings') tab('pairs'); // the page starts with a pair of gears
 }
