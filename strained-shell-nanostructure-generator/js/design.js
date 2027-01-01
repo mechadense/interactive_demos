@@ -3,7 +3,7 @@
    Unknown entries are ignored. A later version that adds an entry which changes the part must also write needs: its version number, in every drawing that uses this
    entry. A tool with a lower number then says that the file is newer, and does not show a wrong part. Example: a stripe with more teeth on the outside than inside.
 
-     format   "strained-ring", version 2
+     format   "strained-ring", version 3
      crystal  C, Si or Ge                 rod      direction along the rod: 110, 100 or 111
      out      crystal direction that points away from the ring axis
      ring     "rod": one rod closing on itself, "sheet": stripes side by side, "steps": gear with two or more lattices
@@ -11,7 +11,9 @@
      starts   stripes in one turn (teeth), the sign tells which way a thread winds
      width, first   slices of one stripe and the number of its first slice
      surface, clash, single   how the surface is closed: rule, distance in Å below which H atoms clash, atoms with one bond kept
-     weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash, N that loses a neighbour at a cut becomes O
+     weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash (else radicals stay there), N that loses a neighbour at a cut becomes O
+     added    { C, Si, Ge }: elements that close the surface of this crystal, if others than the usual ones, as { H: 'H' or 'F', N: 'P' or 'As', O: 'S' or 'Se' },
+              in C only H (needs version 3)
      inward                   teeth point to the axis
      lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line
      lines    { in, out }: heights of the transition lines inward and outward from the first lattice, in quarters of the cell times the length of `out`
@@ -30,7 +32,11 @@
 const Design = (() => {
   const M = typeof Model === 'undefined' ? require('./model.js') : Model,
     FORMAT = 'strained-ring',
-    VERSION = 2,
+    VERSION = 3,
+    // N or P type and O or S type atoms that close the surface of a crystal, the suggested ones. In diamond all others are far too large.
+    // H: H or a halogen on the open bonds of the crystal's own atoms.
+    USUAL = { C: { H: 'H' }, Si: { H: 'H', N: 'P', O: 'S' }, Ge: { H: 'H', N: 'As', O: 'Se' } },
+    CHOICE = { H: ['H', 'F'], N: ['P', 'As'], O: ['S', 'Se'] },
     whole = v => Number.isInteger(v) && Math.abs(v) < 1e4,
     LENGTH = ['turns', 'starts', 'slices'],
     RINGS = ['rod', 'sheet', 'steps'];
@@ -98,6 +104,7 @@ const Design = (() => {
     clash = 2,
     single = false,
     weak = true,
+    added,
     trim = true,
     closed = true,
     flat = false,
@@ -117,6 +124,7 @@ const Design = (() => {
       clash: +clash,
       single: !!single,
       weak: !!weak,
+      ...(added ? { added, needs: 3 } : {}),
       trim: !!trim,
       inward: !!inner,
       closed: !!closed,
@@ -181,6 +189,12 @@ const Design = (() => {
       clash: +o.clash || 2,
       single: !!o.single,
       weak: o.weak !== false,
+      added: Object.fromEntries(
+        Object.entries(USUAL).map(([c, usual]) => [
+          c,
+          Object.fromEntries(Object.entries(usual).map(([k, v]) => [k, CHOICE[k].includes(o.added?.[c]?.[k]) ? o.added[c][k] : v]))
+        ])
+      ),
       trim: o.trim !== false,
       teeth: Math.abs(o.starts),
       inner: !!o.inward,
@@ -246,6 +260,8 @@ const Design = (() => {
   }
   const writeMany = list => JSON.stringify({ format: COLLECTION, version: VERSION, drawings: list }, null, 1) + '\n';
   return {
+    USUAL,
+    CHOICE,
     pack,
     unpack,
     readMany,

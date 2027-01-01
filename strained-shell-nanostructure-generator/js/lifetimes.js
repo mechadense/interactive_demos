@@ -9,7 +9,8 @@ const GREY = [176, 182, 190],
   RED = [215, 25, 30],
   BLACK = [12, 12, 14],
   PURPLE = [165, 0, 255],
-  GREEN = [40, 165, 95];
+  GREEN = [40, 165, 95],
+  BLANK = [255, 255, 255]; // not calculated
 const YEAR = Math.log10(3.156e7),
   AGE = YEAR + Math.log10(1.38e10),
   YEARS100 = YEAR + 2,
@@ -41,7 +42,7 @@ const bondLife = (b, s, T, E) => {
 };
 // Energy in eV to pull an atom out, null: not calculated. The same colours as for the lifetimes, by the Arrhenius equation.
 const outLife = E => E / (M.KB * +$('temp').value * Math.LN10) - M.attempts(+$('temp').value),
-  outColour = E => (E === null || !+$('temp').value ? GREY : timeColour(outLife(E)));
+  outColour = E => (!+$('temp').value ? GREY : E === null ? BLANK : timeColour(outLife(E)));
 const atomColour = l => (l === -Infinity ? PURPLE : timeColour(l));
 // Barrier in eV of every bond at risk, found by opening it while its surroundings follow. Filled in shortly after relaxing, weakest bonds first.
 // Until then the values of the previous ring stand in. Bonds that would last longer than the universe even alone are skipped.

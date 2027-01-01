@@ -52,10 +52,6 @@ const packTiers = () =>
     cuts: [...tiers.cuts],
     list: tiers.list.map((t, i) => (i === tiers.at ? { ...t, sites, lines: lines && copyLines(lines), hidden, past, future } : { ...t }))
   };
-// Changes the open drawing and all others in the same way.
-function forTiers(f) {
-  if (tiers) for (const [i, t] of tiers.list.entries()) if (i !== tiers.at) t.sites = f(t.sites);
-}
 // Slices from one tooth to the next where they meet around the ring, 0 for straight teeth.
 const perStart = () => ((sys?.block || tiers?.solo) && plan ? plan.repeats / Math.abs(plan.starts) : 0);
 // Everything the model needs, or the reason why there is no part.
@@ -143,7 +139,7 @@ function ease() {
     },
     ended => {
       if (ended) easeOn = false;
-      X.relaxed = rel.X;
+      X = shapes(); // the part may have been made anew with other atoms, see relax() in model.js
       for (const name of open3D()) scene(name);
       $('note').textContent = noteNow();
       showEnds();
@@ -187,17 +183,18 @@ function easeFlat() {
     }
   );
 }
+const shapes = () => ({ straight: Float64Array.from(sys.straight.flat()), mapped: sys.mapped, relaxed: rel.X });
 const drawnLayers = () => tiers.list.filter((_, i) => !isEmpty(i));
 const weakNote = () =>
-  sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${said('N')} and ${said('O')} atoms.` : '';
+  sys.weak ? ` This made ${sys.weak} weak bond${sys.weak > 1 ? 's' : ''} between ${filler('N')} and ${filler('O')} atoms.` : '';
 // Only the crystal's own atom becomes N or O. Other painted atoms keep their H.
 function whyStuck() {
   if ($('patch').value === 'fill')
-    return `They point at an atom of another lattice, or their parents are bonded to each other. No ${said('O')} or ${said('N')} fits in between.`;
+    return `They point at an atom of another lattice, or their parents are bonded to each other. No ${filler('O')} or ${filler('N')} fits in between.`;
   const painted = [...new Set([...sys.stuck].map(i => sys.atoms[i].role).filter(e => !'CNO'.includes(e)))];
   return painted.length
-    ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${said('N')} or ${said('O')}.`
-    : `The ${said('C')} atoms there already have ${said('N')} or ${said('O')} next to them.`;
+    ? `They sit on painted ${painted.map(e => names[e]).join(' or ')}, and only ${said('C')} is replaced by ${filler('N')} or ${filler('O')}.`
+    : `The ${said('C')} atoms there already have ${filler('N')} or ${filler('O')} next to them.`;
 }
 // Stretched past the length of the largest force, a dimer bond is torn: the atoms could not hold each other.
 const tornDimers = () => {
@@ -205,26 +202,35 @@ const tornDimers = () => {
     n = sys.bonds.filter((b, i) => b.dimer && s[i] > b.par.limit).length;
   return n ? ` ${n} of these bonds ${n > 1 ? 'are' : 'is'} torn open again, because the atoms sit too far apart.` : '';
 };
-// H of different atoms closer than this still clash in the relaxed part. The shortest distance measured in a crystal is about 1.57 Å.
-const TIGHT = 1.7;
+// Distance below which two H or F still clash in the relaxed part, as text.
+const tight = () => {
+  const ofF = (M.TIGHT * M.WALLS.FF.near).toFixed(1);
+  return { H: M.TIGHT, F: ofF }[filler('H')] || `${M.TIGHT} (two F ${ofF})`;
+};
 const tightNote = () => {
-  const n = M.closeH(sys, rel.X, TIGHT).length;
-  return n
-    ? ` ${n} pair${n > 1 ? 's' : ''} of H stay${n > 1 ? '' : 's'} closer than ${TIGHT} Å.`
-    : ` All H of different atoms end up at least ${TIGHT} Å apart.`;
+  const n = M.closeH(sys, rel.X, M.TIGHT).length,
+    bent = M.tilted(sys, rel.X, M.BENT);
+  return (
+    (n
+      ? ` ${n} pair${n > 1 ? 's' : ''} of ${filler('H')} stay${n > 1 ? '' : 's'} closer than ${tight()} Å.`
+      : ` All ${filler('H')} of different atoms end up at least ${tight()} Å apart.`) +
+    (bent.length
+      ? ` ${bent.length} ${filler('H')} ${bent.length > 1 ? 'are' : 'is'} bent aside by more than ${M.BENT}°, at most ${bent[0][1].toFixed(0)}°. A clash can hide there.`
+      : '')
+  );
 };
 const leftOutNote = () =>
   (sys.dimers
-    ? ` ${sys.dimers} pair${sys.dimers > 1 ? 's' : ''} of ${said('C')} bonded to each other in place of two clashing H.${rel.done ? tornDimers() : ''}`
+    ? ` ${sys.dimers} pair${sys.dimers > 1 ? 's' : ''} of ${said('C')} bonded to each other in place of two clashing ${filler('H')}.${rel.done ? tornDimers() : ''}`
+    : '') +
+  (sys.kept && $('patch').value === 'dimer'
+    ? ` At ${sys.kept} place${sys.kept > 1 ? 's' : ''} such a bond would tear, so the two ${said('C')} keep their ${filler('H')} there.`
     : '') +
   (sys.apart && sys.filled
-    ? ` Where such a bond would tear, ${sys.filled} ${said('O')} or ${said('N')} fill${sys.filled > 1 ? '' : 's'} the empty site between the two ${said('C')}.`
-    : '') +
-  (sys.kept
-    ? ` At ${sys.kept} place${sys.kept > 1 ? 's' : ''} an ${said('O')} or ${said('N')} would tear as well, so the H stay there.`
+    ? ` At ${sys.filled} place${sys.filled > 1 ? 's' : ''} these ${filler('H')} would come too close, so an ${filler('O')} or ${filler('N')} fills the empty site.`
     : '') +
   (sys.radicals
-    ? ` ${sys.radicals} clashing H left out, which leaves ${sys.radicals} open bond${sys.radicals > 1 ? 's' : ''} (radical${sys.radicals > 1 ? 's' : ''}).`
+    ? ` ${sys.radicals} clashing ${filler('H')} left out, which leaves ${sys.radicals} open bond${sys.radicals > 1 ? 's' : ''} (radical${sys.radicals > 1 ? 's' : ''}).`
     : '') +
   ($('patch').value === 'dimer' && rel.done && sys.clashes ? tightNote() : '');
 // Taken down when a part is made, because the drawing may change while the part still relaxes.
@@ -234,8 +240,10 @@ const stackSize = () => {
 };
 const stackNote = size =>
   `${sys.atoms.length} atoms per tooth ${size}, ends included.${leftOutNote()}` +
-  (sys.swapped ? ` ${sys.swapped} ${said('C')} became ${said('N')} or ${said('O')} to keep H atoms from clashing.${weakNote()}` : '') +
-  (sys.clashing ? ` ${sys.clashing} H clashes stay (pink H atoms). ${whyStuck()}` : '') +
+  (sys.swapped
+    ? ` ${sys.swapped} ${said('C')} became ${filler('N')} or ${filler('O')} to keep ${filler('H')} atoms from clashing.${weakNote()}`
+    : '') +
+  (sys.clashing ? ` ${sys.clashing} ${filler('H')} clashes stay (pink ${filler('H')} atoms). ${whyStuck()}` : '') +
   (sys.touching?.size
     ? ` ${sys.touching.size} atoms of different lattices touch between two layers (pink). They are not bonded, and nothing pushes them apart here. Leave a crystal slice or a ring free there.`
     : '') +

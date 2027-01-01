@@ -69,13 +69,14 @@ const Model = (() => {
      Host-host stretch and angle stiffness (CC, CCC): fitted to the crystal's bulk modulus and (C11 - C12)/2. Host length from the lattice.
      Diamond: everything else from MM2.
      Silicon: Si-H and angles with H from MM2. Bond energies of Si-Si, Si-H, P-P and S-S are table averages. Si-P length and angle at P: electron diffraction of P(SiH3)3, k from tris(silyl)phosphanes. Si-S length and angle at S:
-     electron diffraction of S(SiH3)2. Estimates: energies of Si-P and Si-S, k of Si-S, all of P-S, and the angle stiffnesses at P and S. */
+     electron diffraction of S(SiH3)2. F: in diamond from MM2, C-F energy of CH3F. Si-F and Ge-F: lengths of SiH3F and GeH3F, Si-F energy of SiH3F, k from their stretching
+     vibrations. Ge-F energy from GeF4. Angle stiffnesses at Si and Ge next to F are estimates. Estimates: energies of Si-P and Si-S, k of Si-S, all of P-S, and the angle stiffnesses at P and S. */
   const pairKey = (a, b) => (a < b ? a + b : b + a);
   const MATERIALS = {
     C: {
       a: 3.567,
       nu: 4e13,
-      names: { C: 'C', H: 'H', N: 'N', O: 'O', M: 'P', Q: 'S', V: 'As', W: 'Se', X: 'Si', Y: 'Ge' },
+      names: { C: 'C', H: 'H', F: 'F', N: 'N', O: 'O', M: 'P', Q: 'S', V: 'As', W: 'Se', X: 'Si', Y: 'Ge' },
       size: { X: 1.17, Y: 1.22, N: 0.71, O: 0.66, M: 1.07, Q: 1.05, V: 1.19, W: 1.2 },
       bond: {
         CV: { k: 240, r: 1.96, d: 0.332 },
@@ -91,6 +92,7 @@ const Model = (() => {
         HY: { k: 260, r: 1.52, d: 0.478 },
         CC: { k: 473, d: 0.556 },
         CH: { k: 460, r: 1.113, d: 0.686 },
+        CF: { k: 510, r: 1.392, d: 0.764 },
         CN: { k: 510, r: 1.438, d: 0.506 },
         CO: { k: 536, r: 1.402, d: 0.594 },
         HN: { k: 610, r: 1.02, d: 0.65 },
@@ -113,6 +115,8 @@ const Model = (() => {
         CCC: [1.354, 109.471],
         CCH: [0.36, 109.39],
         HCH: [0.32, 109.4],
+        CCF: [0.65, 109.5],
+        FCF: [1.07, 107.1],
         CCN: [0.57, 109.47],
         CCO: [0.7, 107.5],
         HCN: [0.5, 108.8],
@@ -139,7 +143,7 @@ const Model = (() => {
     Si: {
       a: 5.431,
       nu: 1.6e13,
-      names: { C: 'Si', H: 'H', N: 'P', O: 'S', M: 'N', Q: 'O', V: 'As', W: 'Se', X: 'C', Y: 'Ge' },
+      names: { C: 'Si', H: 'H', F: 'F', N: 'P', O: 'S', M: 'N', Q: 'O', V: 'As', W: 'Se', X: 'C', Y: 'Ge' },
       size: { X: 0.77, Y: 1.22, N: 1.07, O: 1.05, M: 0.71, Q: 0.66, V: 1.19, W: 1.2 },
       bond: {
         CV: { k: 170, r: 2.355, d: 0.3 },
@@ -155,6 +159,7 @@ const Model = (() => {
         HY: { k: 260, r: 1.52, d: 0.478 },
         CC: { k: 160, d: 0.375 },
         CH: { k: 272, r: 1.489, d: 0.536 },
+        CF: { k: 530, r: 1.59, d: 1.056 },
         CN: { k: 195, r: 2.248, d: 0.36 },
         CO: { k: 220, r: 2.142, d: 0.487 },
         HN: { k: 333, r: 1.437, d: 0.53 },
@@ -177,6 +182,8 @@ const Model = (() => {
         CCC: [0.511, 109.471],
         CCH: [0.378, 109.4],
         HCH: [0.32, 109.4],
+        CCF: [0.5, 109.5],
+        FCF: [0.85, 107.1],
         CNC: [0.45, 96.45],
         COC: [0.5, 98.4],
         CNH: [0.4, 95],
@@ -193,7 +200,7 @@ const Model = (() => {
     Ge: {
       a: 5.658,
       nu: 9e12,
-      names: { C: 'Ge', H: 'H', N: 'As', O: 'Se', M: 'P', Q: 'S', V: 'N', W: 'O', X: 'C', Y: 'Si' },
+      names: { C: 'Ge', H: 'H', F: 'F', N: 'As', O: 'Se', M: 'P', Q: 'S', V: 'N', W: 'O', X: 'C', Y: 'Si' },
       size: { X: 0.77, Y: 1.17, N: 1.19, O: 1.2, M: 1.07, Q: 1.05, V: 0.71, W: 0.66 },
       bond: {
         CV: { k: 330, r: 1.836, d: 0.38 },
@@ -209,6 +216,7 @@ const Model = (() => {
         HY: { k: 272, r: 1.489, d: 0.536 },
         CC: { k: 121, d: 0.312 },
         CH: { k: 260, r: 1.52, d: 0.478 },
+        CF: { k: 425, r: 1.731, d: 0.78 },
         CN: { k: 150, r: 2.44, d: 0.332 },
         CO: { k: 170, r: 2.35, d: 0.4 },
         HN: { k: 285, r: 1.52, d: 0.49 },
@@ -231,6 +239,8 @@ const Model = (() => {
         CCC: [0.465, 109.471],
         CCH: [0.36, 109.4],
         HCH: [0.32, 109.4],
+        CCF: [0.45, 109.5],
+        FCF: [0.8, 107.1],
         CNC: [0.4, 95],
         COC: [0.45, 94.6],
         CNH: [0.35, 93],
@@ -249,10 +259,13 @@ const Model = (() => {
   const twoBonds = el => 'OQW'.includes(el),
     AT_CUT = { N: 'O', M: 'Q', V: 'W' },
     guest = el => el === 'X' || el === 'Y',
-    patchy = el => el !== 'C' && el !== 'H' && !guest(el);
+    // Atoms that close an open bond. r, e: distance in Å and depth in kcal/mol of the MM2 formula for their repulsion, size: Bondi radius in Å. See WALLS.
+    TIP = { H: { r: 1.5, e: 0.047, size: 1.2 }, F: { r: 1.65, e: 0.078, size: 1.47 } },
+    isTip = el => el in TIP,
+    patchy = el => el !== 'C' && !isTip(el) && !guest(el);
   // The letter that stands for a real element in a material, and a pair or triple of letters of one material written in those of another.
   const letterIn = (m, name) => Object.keys(m.names).find(k => m.names[k] === name),
-    inTermsOf = (from, to, letters) => letters.map(l => (l === 'H' ? l : letterIn(to, from.names[l])));
+    inTermsOf = (from, to, letters) => letters.map(l => (isTip(l) ? l : letterIn(to, from.names[l])));
   for (const m of Object.values(MATERIALS)) {
     m.letter = name => letterIn(m, name);
     m.bond.CC.r = (m.a * Math.sqrt(3)) / 4;
@@ -304,10 +317,25 @@ const Model = (() => {
         if (q) return q;
       }
       const four = c === 'C' || guest(c);
-      return four && (guest(a) || guest(b) || guest(c)) ? [a === 'H' || b === 'H' ? 0.36 : STIFF[MAT.names[c]], 109.471] : ANGLE.XXX;
+      return four && (guest(a) || guest(b) || guest(c)) ? [isTip(a) || isTip(b) ? 0.36 : STIFF[MAT.names[c]], 109.471] : ANGLE.XXX;
     };
-  // H···H repulsion: MM2 exp-6 form, cut at its minimum so that only the repulsive wall remains.
-  const HH = { r: 3.0, e: 0.047 * 0.0433641, zero: 2.9e5 * Math.exp(-12.5) - 2.25 };
+  // Repulsion between H and F of different atoms: MM2 exp-6 form, cut at its minimum so that only the repulsive wall remains. r: distance of the minimum, zero: depth there, in e.
+  // near: how much farther apart two of them clash than two H, by their usual (Bondi) radii.
+  const TOUCH = 2.4, // van der Waals distance of two H in Å, twice the Bondi radius
+    WALLS = Object.fromEntries(
+      Object.keys(TIP)
+        .flatMap(a => Object.keys(TIP).map(b => [a, b]))
+        .map(([a, b]) => [
+          a + b,
+          {
+            r: TIP[a].r + TIP[b].r,
+            e: Math.sqrt(TIP[a].e * TIP[b].e) * 0.0433641,
+            zero: 2.9e5 * Math.exp(-12.5) - 2.25,
+            low: (3 * (TIP[a].r + TIP[b].r)) / 10, // closer than this the formula would turn into a pull, so the push goes on with the same force
+            near: (TIP[a].size + TIP[b].size) / (2 * TIP.H.size)
+          }
+        ])
+    );
 
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
@@ -407,6 +435,13 @@ const Model = (() => {
   const tall = (p, s, out) => (s ? s.base + ((dot(p, s.out) - s.line) / len(s.out)) * s.size : dot(p, out) / len(out));
   // A letter of lattice s in terms of the first lattice's crystal.
   const inFirst = (el, s) => (s && s.mat !== MAT.names.C ? inTermsOf(MATERIALS[s.mat], MAT, [el])[0] : el);
+  /* The atom that closes a clash or a gap in lattice s, in the letters of its crystal: N for three bonds, O for two, or what was chosen for this crystal instead.
+     added: { Si: { N: 'As', O: 'Se' } }, by crystal. */
+  const given = (added, el, s) => {
+    const m = s ? MATERIALS[s.mat] : MAT,
+      name = added?.[m.names.C]?.[el];
+    return (name && letterIn(m, name)) || el;
+  };
   // Atoms of a part with layers know their lattice, because every layer has its own lines. p.vec: the stripe of that layer.
   const layer = (p, vec) => {
     if (p.own !== undefined) return p.own;
@@ -795,7 +830,7 @@ const Model = (() => {
         const { q, i } = list[0],
           own = layer(rod[i], vec);
         if (two) q.own = own;
-        const a = { el: o.skeleton ? 'C' : list.length === 2 ? 'O' : 'N', own: inFirst('C', own), p: q, ...set(q) };
+        const a = { el: o.skeleton ? 'C' : given(o.added, list.length === 2 ? 'O' : 'N', own), own: inFirst('C', own), p: q, ...set(q) };
         a.x -= cx;
         a.y -= cy;
         if (two && meets(i, mapPoint(sys, a, 1), 2.4, -1)) {
@@ -815,37 +850,42 @@ const Model = (() => {
       site.y -= cy;
       const c = mapPoint(sys, atoms[w.i], 1),
         t = mapPoint(sys, site, 1);
-      return { i: w.i, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, layer(rod[w.i], vec)), 'H')].r), site: w };
+      const own = layer(rod[w.i], vec),
+        el = patchy(atoms[w.i].el) ? 'H' : given(o.added, 'H', own); // N and its kind always take H
+      return { i: w.i, el, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, own), el)].r), site: w };
     });
-    if (o.patch === 'fill' || o.patch === 'dimer') hs = bridge(sys, hs, o.clash, o.patch === 'dimer', o.apart);
+    if (o.patch === 'fill' || o.patch === 'dimer') hs = bridge(sys, hs, o.clash, o.patch === 'dimer', o.apart, o.added);
     let pairs = [];
     sys.still ||= motion(sys);
     for (const [m, n, id] of closePairs(
       sys,
       hs.map(a => a.pos),
-      o.clash
+      o.clash * WALLS.FF.near
     ))
-      if (hs[m].i !== hs[n].i || id !== HERE) pairs.push([hs[m].i, hs[n].i, m, n]);
+      if (gapOf(sys, hs, m, n, id) >= o.clash) continue;
+      else if (hs[m].i !== hs[n].i || id !== HERE) pairs.push([hs[m].i, hs[n].i, m, n, id]);
     // An H can also point straight into an atom of the lattice across a line.
-    if (two) hs.forEach((h, m) => meets(h.i, h.pos, o.clash + 0.2, h.i) && pairs.push([h.i, h.i, m, m]));
+    if (two) hs.forEach((h, m) => meets(h.i, h.pos, o.clash * WALLS['H' + h.el].near + 0.2, h.i) && pairs.push([h.i, h.i, m, m]));
     // Radicals: the H with the most clashes goes first, until none is left. Of two that only clash with each other, one goes.
-    if (o.patch === 'radical') {
+    const leaveOut = list => {
       const out = new Set();
-      for (let rest = pairs; rest.length; rest = rest.filter(p => !out.has(p[2]) && !out.has(p[3]))) {
+      for (let rest = list; rest.length; rest = rest.filter(p => !out.has(p[2]) && !out.has(p[3]))) {
         const n = new Map();
         for (const [, , a, b] of rest) for (const m of new Set([a, b])) n.set(m, (n.get(m) || 0) + 1);
         out.add([...n].reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
       }
       hs = hs.filter((_, m) => !out.has(m));
       sys.radicals = out.size;
+    };
+    if (o.patch === 'radical') {
+      leaveOut(pairs);
       pairs = [];
     }
-    pairs = pairs.map(p => p.slice(0, 2));
     sys.clashes = pairs.length;
     // Filling never touches an atom of the rod. What is left here had no partner to be joined with. Next to dimers the other H move apart, so there only the relaxed part tells what is left.
     if (o.patch === 'fill' && pairs.length) {
       sys.clashing = pairs.length;
-      sys.stuck = new Set(pairs.flat());
+      sys.stuck = new Set(pairs.flatMap(p => p.slice(0, 2)));
     }
     // Swap: turn as few carbons as possible (greedy) into N or O and drop their hydrogens.
     const swap = new Set(),
@@ -863,7 +903,7 @@ const Model = (() => {
           close = i => beside[i].filter(j => swap.has(j) || patchy(atoms[j].el)),
           free = (most, chain) => {
             for (const p of rest)
-              for (const i of new Set(p))
+              for (const i of new Set(p.slice(0, 2)))
                 if (
                   atoms[i].el === 'C' &&
                   beside[i].length > 1 &&
@@ -876,8 +916,12 @@ const Model = (() => {
         if (!n.size && o.weak) free(1);
         for (let most = 1; !n.size && o.weak && most < 5; most++) free(most, true);
         if (!n.size) {
+          if (o.open) {
+            leaveOut(rest); // the atoms chosen so far lose all their H anyway
+            break;
+          }
           sys.clashing = rest.length;
-          sys.stuck = new Set(rest.flat());
+          sys.stuck = new Set(rest.flatMap(p => p.slice(0, 2)));
           break;
         }
         // Ties go to the innermost atom, then by position, so that equivalent directions give equal rings.
@@ -887,23 +931,84 @@ const Model = (() => {
         // The mirror image of the atom in the drawing is swapped too, if it clashes as well. That keeps symmetric drawings symmetric.
         const both = twin && n.has(twin[i]) && !beside[i].includes(twin[i]) ? [i, twin[i]] : [i];
         for (const j of both) swap.add(j);
-        rest = rest.filter(p => !p.some(j => both.includes(j)));
+        rest = rest.filter(p => !p.slice(0, 2).some(j => both.includes(j)));
       }
-    for (const i of swap) atoms[i].el = hs.filter(h => h.i === i).length > 1 ? 'O' : 'N';
+    if (o.patch === 'swap') joinUp(sys, hs, pairs, swap, beside, o.apart);
+    for (const i of swap) atoms[i].el = given(o.added, hs.filter(h => h.i === i).length > 1 ? 'O' : 'N', layer(rod[i], vec));
     sys.swapped = swap.size;
     const added = i => swap.has(i) || (i >= rod.length && patchy(atoms[i].el));
     sys.weak = bonds.filter(b => (added(b.i) && patchy(atoms[b.j].el)) || (added(b.j) && patchy(atoms[b.i].el))).length;
     for (const h of hs)
-      if (!swap.has(h.i)) {
-        const j = atoms.push({ el: 'H', pos: h.pos }) - 1;
+      if (!swap.has(h.i) && !h.gone) {
+        const j = atoms.push({ el: h.el, pos: h.pos }) - 1;
         bonds.push({ i: h.i, j, id: HERE });
       }
     return finish(sys);
   }
 
-  // A part with dimers can be made once more with some of them left out, even when the drawing has changed meanwhile. apart: [atom, atom, step] of the pairs that get an O or N between them ('O') or stay two C with H ('H').
+  /* Two O or N that are bonded to each other are weak. Near a transition line one of them can sit much closer to a third one than in the crystal. Those two stay C then and bond to each other instead. Where an H they keep clashes, its partner is replaced too,
+     as long as this leaves fewer weak bonds than before. The two may belong to different lattices: each keeps its own element. swap: atoms to be replaced, pairs: clashing H with their parents, beside: bonded atoms. */
+  function joinUp(sys, hs, pairs, swap, beside, apart) {
+    const { atoms, bonds } = sys,
+      joined = new Set(),
+      weakAt = (list, out, more) => {
+        const added = i => (swap.has(i) || more.has(i) || patchy(atoms[i].el)) && !out.includes(i),
+          seen = new Set();
+        for (const i of list) if (added(i)) for (const k of beside[i]) if (added(k)) seen.add(Math.min(i, k) + ',' + Math.max(i, k));
+        return seen.size;
+      },
+      none = new Set();
+    for (;;) {
+      let best = null;
+      for (const [a, b, m, n, id] of pairs) {
+        if (id === undefined || a === b || !swap.has(a) || !swap.has(b) || joined.has(a) || joined.has(b)) continue;
+        if (
+          !weakAt([a, b], [], none) ||
+          beside[a].includes(b) ||
+          beside[a].some(k => beside[b].includes(k)) ||
+          apart?.has([a, b, id].join())
+        )
+          continue;
+        const far = len(add(place(sys, mapPoint(sys, atoms[b], 1), id), mapPoint(sys, atoms[a], 1), -1));
+        if (far > 1.45 * BOND[pairKey('C', 'C')].r || atoms[a].p?.vec !== atoms[b].p?.vec) continue;
+        const more = new Set();
+        let fits = true;
+        for (const [c, d, x, y] of pairs) {
+          const own = [c, d].map(q => q === a || q === b);
+          if (own[0] === own[1] || [x, y].some(h => h === m || h === n || hs[h].gone)) continue;
+          const q = own[0] ? d : c;
+          if (swap.has(q)) continue;
+          if (atoms[q].el !== 'C' || joined.has(q) || beside[q].length < 2) fits = false;
+          more.add(q);
+        }
+        const all = [a, b, ...more],
+          gain = weakAt(all, [], none) - weakAt(all, [a, b], more),
+          order = [-gain, more.size, far];
+        if (!fits || gain < 1) {
+          // Or nothing else is replaced, and the relaxed part tells whether the H they keep have room.
+          more.clear();
+          order[0] = 0.5 - weakAt([a, b], [], none) + weakAt([a, b], [a, b], none);
+          order[1] = 9;
+        }
+        const d = best && order.map((x, i) => x - best.order[i]).find(x => Math.abs(x) > 1e-6);
+        if (!best || d < 0) best = { a, b, m, n, id, more, order };
+      }
+      if (!best) return;
+      const { a, b, m, n, id, more } = best;
+      for (const i of more) swap.add(i);
+      for (const i of [a, b]) {
+        swap.delete(i);
+        joined.add(i);
+      }
+      hs[m].gone = hs[n].gone = true;
+      bonds.push({ i: a, j: b, id, dimer: true });
+      sys.joined = sys.dimers = (sys.dimers || 0) + 1;
+      sys.closing = CLOSING;
+    }
+  }
+  // A part with dimers can be made once more with some of them left out, even when the drawing has changed meanwhile. apart: [atom, atom, step] of the pairs that stay two C with H, or get an O or N between them, see relax().
   function remade(make, o) {
-    if (o.patch !== 'dimer') return make(o);
+    if (o.patch !== 'dimer' && o.patch !== 'swap') return make(o);
     const asked = new Map(),
       elements =
         o.elements &&
@@ -919,7 +1024,9 @@ const Model = (() => {
   }
   /* Two H can clash although they point at two different empty sites. These sites are neighbours, and the clash lies between them. One O there, bonded to both parents, takes the place
      of both H. Three H that all clash with each other get one N. H are paired until no two clashing H are left without a bridge. dimer: no atom is added, two parents that share an empty site bond to each other instead. Each parent gets one such bond at most: it pulls the two away from their other neighbours, so every second clash is enough. Pairs in `apart` get an O or N instead. Returns the H that stay. */
-  function bridge(sys, hs, reach, dimer, apart) {
+  // Distance of two H or F, measured in H: larger atoms count as closer.
+  const gapOf = (sys, hs, m, n, id) => len(add(place(sys, hs[n].pos, id), hs[m].pos, -1)) / WALLS[hs[m].el + hs[n].el].near;
+  function bridge(sys, hs, reach, dimer, apart, added) {
     const { atoms, bonds } = sys,
       near = hs.map(() => []),
       gone = new Set(),
@@ -931,15 +1038,16 @@ const Model = (() => {
     for (const [m, n, id] of closePairs(
       sys,
       hs.map(h => h.pos),
-      reach
+      reach * WALLS.FF.near
     )) {
+      if (gapOf(sys, hs, m, n, id) >= reach) continue;
       // Not for one H and its own copy, two H of one atom, or parents that are bonded to each other.
       if (m === n || (hs[m].i === hs[n].i && id === HERE) || tied.has([hs[m].i, hs[n].i, id].join())) continue;
       // A dimer needs two parents that share an empty site. Others would form a ring of four, which the model tears open again.
       const [a, b] = [hs[m].site, hs[n].site];
       if (dimer && (a.q.join() !== b.q.join() || a.q.own !== b.q.own || a.id !== step(id, b.id))) continue;
       if (dimer && apart?.has([hs[m].i, hs[n].i, id].join())) {
-        if (apart.get([hs[m].i, hs[n].i, id].join()) !== 'H') spare.push([m, n, id]);
+        if (apart.get([hs[m].i, hs[n].i, id].join()) === 'O') spare.push([m, n, id]);
         continue;
       }
       const far = len(add(place(sys, hs[n].pos, id), hs[m].pos, -1));
@@ -973,7 +1081,7 @@ const Model = (() => {
           t = turn + 2 * Math.PI * Math.round((side - turn) / (2 * Math.PI));
         const j =
           atoms.push({
-            el: list.length === 2 ? 'O' : 'N',
+            el: given(added, list.length === 2 ? 'O' : 'N', layer(q, sys.lattices)),
             own: atoms[hs[list[0][0]].i].own,
             p: q,
             x: Math.hypot(x, y) - sys.R0 - sys.dR,
@@ -1098,7 +1206,8 @@ const Model = (() => {
     let sys = null,
       back = 0,
       best;
-    const attempt = weak => makeSystem({ ...o, weak, rod, elements: p => what.get(keyOf(p))?.el, cut: p => what.get(keyOf(p))?.firm });
+    const attempt = (weak, open = false) =>
+      makeSystem({ ...o, weak, open, rod, elements: p => what.get(keyOf(p))?.el, cut: p => what.get(keyOf(p))?.firm });
     for (let round = 0, gone = 0; round < 6; round++) {
       const s = attempt(false);
       if (!sys || (s && s.clashing < sys.clashing)) {
@@ -1121,9 +1230,9 @@ const Model = (() => {
       for (const j of block) what.get(keyOf(s.atoms[j].p)).el = 'C';
       gone += block.size;
     }
-    if (sys?.clashing && o.weak && o.patch === 'swap') {
+    if (sys?.clashing && (o.weak || o.open) && o.patch === 'swap') {
       for (const [k, el] of best) what.get(k).el = el;
-      sys = attempt(true);
+      sys = attempt(o.weak, !o.weak);
     }
     if (sys) sys.restored = back;
     every(v => delete v.whole);
@@ -1221,7 +1330,7 @@ const Model = (() => {
     S.mapped = Float64Array.from([...sys.straight.flat(), 0, 0, 0]);
     if (sys.block && sys.N < 3) {
       // Around the ring a part of one or two teeth meets itself again. Unrolled, its neighbours are repeats of their own.
-      const root = new Map(sys.bonds.filter(b => sys.atoms[b.j].el === 'H').map(b => [b.j, b.i])),
+      const root = new Map(sys.bonds.filter(b => isTip(sys.atoms[b.j].el)).map(b => [b.j, b.i])),
         h = [...root.keys()],
         step = id => flatStep(sys, ...KL(id), 0, 0, 0);
       S.images = [0, 1, -1, 2, -2].map(k => ID(k, 0));
@@ -1232,7 +1341,7 @@ const Model = (() => {
         (p, id) => [p[0], p[1] + step(id).s, p[2] + step(id).y]
       )
         .filter(([a, b, id]) => id !== HERE || root.get(h[a]) !== root.get(h[b]))
-        .map(([a, b, id]) => [h[a], h[b], id]);
+        .map(([a, b, id]) => [h[a], h[b], id, WALLS[sys.atoms[h[a]].el + sys.atoms[h[b]].el]]);
       S.ids = [...new Set([...sys.ids, ...S.images])];
     }
     return S;
@@ -1306,9 +1415,9 @@ const Model = (() => {
   function chains(atoms, at, facing) {
     const near = at.map((l, i) => {
       const m = new Map();
-      if (atoms[i].el === 'H') return m;
+      if (isTip(atoms[i].el)) return m;
       for (const [j, id] of l)
-        if (atoms[j].el !== 'H') {
+        if (!isTip(atoms[j].el)) {
           const key = j + ',' + KL(id)[1];
           m.set(key, { j, n: (m.get(key)?.n || 0) + 1 });
         }
@@ -1379,7 +1488,7 @@ const Model = (() => {
           sys.angles.push({ c, a: l[m], b: l[n], k: p[0] * AJ, t0: p[1] * DEG });
         }
     });
-    const h = atoms.map((a, i) => (a.el === 'H' ? i : -1)).filter(i => i >= 0);
+    const h = atoms.map((a, i) => (isTip(a.el) ? i : -1)).filter(i => i >= 0);
     sys.hh = [];
     sys.still ||= motion(sys);
     for (const [m, n, id] of closePairs(
@@ -1387,15 +1496,15 @@ const Model = (() => {
       h.map(i => atoms[i].pos),
       7
     ))
-      if (id !== HERE || at[h[m]][0][0] !== at[h[n]][0][0]) sys.hh.push([h[m], h[n], id]);
+      if (id !== HERE || at[h[m]][0][0] !== at[h[n]][0][0]) sys.hh.push([h[m], h[n], id, WALLS[atoms[h[m]].el + atoms[h[n]].el]]);
     sys.ids = [...new Set([HERE, ...bonds.flatMap(b => [b.id, back(b.id)]), ...sys.hh.map(v => v[2])])]; // the only steps that the energy needs
     // A sheet carries its twist and axial stretch as two extra coordinates at the end.
     sys.mapped = Float64Array.from([...atoms.flatMap(a => a.pos || mapPoint(sys, a)), ...(sys.vec ? [0, 0] : [])]);
     // Straight rod at the same offset from the ring axis, tangent to the ring.
     sys.straight = atoms.map(a => (a.pos ? null : [sys.R0 + sys.dR + a.x, a.s, a.y]));
     for (const b of bonds)
-      if (atoms[b.j].el === 'H') {
-        // undo the bend for hydrogens
+      if (isTip(atoms[b.j].el)) {
+        // undo the bend for these
         const p = atoms[b.j].pos,
           r = Math.hypot(p[0], p[1]),
           t = Math.atan2(p[1], p[0]);
@@ -1503,13 +1612,13 @@ const Model = (() => {
       push(t.c, HERE, -gx - hx, -gy - hy, -gz - hz);
     }
     if (sys.rival) E += pressed(sys, X, G);
-    for (const [i, j, id] of sys.hh) {
+    for (const [i, j, id, HH] of sys.hh) {
       put(j, id, 0);
       const x = T[0] - X[3 * i],
         y = T[1] - X[3 * i + 1],
         z = T[2] - X[3 * i + 2],
         real = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-3),
-        r = Math.max(real, 0.9); // closer than that the push stays as strong as it is there. The formula itself would turn into a pull.
+        r = Math.max(real, HH.low); // closer than that the push stays as strong as it is there. The formula itself would turn into a pull.
       if (r >= HH.r) continue;
       const q = r / HH.r,
         w = 2.9e5 * Math.exp(-12.5 * q),
@@ -1566,28 +1675,43 @@ const Model = (() => {
   /* The atoms of a new dimer start about 2.5 Å or more apart, where a bond hardly pulls any more. For the first steps these bonds get a much deeper and wider well of the same stiffness,
      which draws the atoms together. Then the usual bond takes over. So a dimer that ends up open could not hold its atoms. */
   const CLOSING = 400;
-  /* A dimer that tears open, or that tears a bond next to it, would leave two open bonds. An O or N takes the empty site between its two C instead, and where that tears as well, the two C keep their H. The part is made anew without this dimer, in the same object,
-     and relaxes once more, until all bonds hold. */
-  const MENDS = 10;
+  /* A dimer that tears open, or that tears a bond next to it, would leave two open bonds. Its two C keep their H instead. Where these H end up closer than TIGHT, or tear a bond, an O or N takes the empty site between the two C,
+     and where that tears as well, the H stay after all. The part is made anew each time, in the same object, and relaxes once more, until all bonds hold.
+     sys.apart: 'H' for two C that got their H back, 'O' for those with an O or N between them, 'end' where the H stay although they are close. */
+  const MENDS = 10,
+    TIGHT = 1.7, // H of different atoms closer than this still clash in the relaxed part. The shortest distance measured in a crystal is about 1.57 Å.
+    BENT = 15; // degrees. H bent aside by more may hide a clash.
   function relax(sys, maxIter = 3000, maxMs = 3000, from = sys.mapped, memory = []) {
     const start = Date.now(),
       r = calmDown(sys, maxIter, maxMs, from, memory);
-    if (!r.done || !sys.again || !(sys.dimers || sys.filled) || (sys.mends || 0) >= MENDS) return r;
+    if (!r.done || !sys.again || !(sys.dimers || sys.filled || sys.apart) || (sys.mends || 0) >= MENDS) return r;
     const { stretch } = measure(sys, r.X),
-      torn = sys.bonds.filter((b, i) => stretch[i] > b.par.limit),
+      // Two C that replace weak O and N have to hold well: more than a quarter of the limit is too much there.
+      torn = sys.bonds.filter((b, i) => stretch[i] > (sys.joined ? 0.25 : 1) * b.par.limit),
       weak = new Set(torn.flatMap(b => [b.i, b.j])),
       bad = sys.bonds.filter(b => b.dimer && (torn.includes(b) || weak.has(b.i) || weak.has(b.j))),
       // An O or N is stiff, so it can also tear a bond one atom further on.
       near = new Set([...weak, ...sys.bonds.flatMap(b => (weak.has(b.i) || weak.has(b.j) ? [b.i, b.j] : []))]),
-      loose = sys.atoms.filter((a, i) => a.plug && near.has(i));
-    if (!bad.length && !loose.length) return r;
-    const apart = new Map(sys.apart),
+      loose = sys.atoms.filter((a, i) => a.plug && near.has(i)),
+      apart = new Map(sys.apart),
+      both = (i, j, id) => [[i, j, id].join(), [j, i, back(id)].join()],
+      host = new Map(sys.bonds.flatMap(b => (isTip(sys.atoms[b.j].el) ? [[b.j, b.i]] : isTip(sys.atoms[b.i].el) ? [[b.i, b.j]] : []))),
+      tight = closeH(sys, r.X, TIGHT, true),
+      close = tight.map(([a, b, id]) => both(host.get(a), host.get(b), id)).filter(([k]) => apart.get(k) === 'H'),
+      // H next to two joined C that come too close or are bent aside
+      squeezed = sys.joined
+        ? new Set([...tight.flatMap(([a, b]) => [host.get(a), host.get(b)]), ...tilted(sys, r.X, BENT).map(([j]) => host.get(j))])
+        : null,
+      burst = [...apart].filter(([k, v]) => v === 'H' && weak.has(+k.split(',')[0])).map(([k]) => both(...k.split(',').map(Number)));
+    if (squeezed) for (const b of sys.bonds) if (b.dimer && !bad.includes(b) && (squeezed.has(b.i) || squeezed.has(b.j))) bad.push(b);
+    if (!bad.length && !loose.length && !close.length && !burst.length) return r;
+    for (const k of [...close, ...burst].flat()) apart.set(k, 'O');
+    for (const b of bad) for (const k of both(b.i, b.j, b.id)) apart.set(k, 'H');
+    for (const a of loose) for (const k of a.plug) apart.set(k, 'end');
+    const { layers, mat } = sys,
       mends = (sys.mends || 0) + 1,
-      kept = (sys.kept || 0) + loose.length, // places where the H stay
-      { layers, mat } = sys;
-    for (const b of bad) apart.set([b.i, b.j, b.id].join(), 'O').set([b.j, b.i, back(b.id)].join(), 'O');
-    for (const a of loose) for (const k of a.plug) apart.set(k, 'H');
-    const next = sys.again(apart);
+      kept = Math.round([...apart.values()].filter(v => v !== 'O').length / 2), // places where the H stay
+      next = sys.again(apart);
     for (const k of Object.keys(sys)) delete sys[k];
     Object.assign(sys, next, { apart, mends, kept, layers, mat });
     return relax(sys, maxIter, Math.max(50, maxMs - (Date.now() - start)));
@@ -1691,16 +1815,26 @@ const Model = (() => {
     const bend = sys.atoms.map(() => 0);
     let lo = 0,
       hi = 0;
+    const off = [];
     for (const t of sys.angles) {
       const o = img(t.c, HERE),
         a = add(img(...t.a), o, -1),
         b = add(img(...t.b), o, -1);
       const d = (Math.acos(Math.max(-1, Math.min(1, dot(a, b) / len(a) / len(b)))) - t.t0) / DEG;
       if (Math.abs(d) > Math.abs(bend[t.c])) bend[t.c] = d;
+      off.push(d);
       lo = Math.min(lo, d);
       hi = Math.max(hi, d);
     }
-    return { stretch, bend, lo, hi };
+    return { stretch, bend, lo, hi, off };
+  }
+  // H and F that the relaxing bends aside by more than most (degrees) from the natural angle of their bond. So a clash can hide although the distances look fine.
+  function tilted(sys, X, most) {
+    const tips = sys.angles.flatMap(t => [t.a[0], t.b[0]].filter(j => isTip(sys.atoms[j].el)).map(j => [t, j])),
+      { off } = measure({ ...sys, bonds: [], angles: tips.map(([t]) => t) }, X),
+      far = new Map();
+    tips.forEach(([, j], i) => far.set(j, Math.max(far.get(j) || 0, Math.abs(off[i]))));
+    return [...far].filter(([, d]) => d > most).sort((a, b) => b[1] - a[1]);
   }
   /* Repeats to draw, as [turn × R0, shift] with a lookup for neighbours. A sheet is endless along its axis,
      so only the part within ±half (Å) is listed. Of a straight version, sys.long is the length to list. */
@@ -1855,17 +1989,18 @@ const Model = (() => {
     s.angles = [];
     return r.done ? energy(s, r.X, new Float64Array(r.X.length)) / r.E : null;
   }
-  // Distances in Å between H atoms of different parents that lie closer than r in the relaxed part.
-  function closeH(sys, X, r) {
+  // Distances in Å between H atoms of different parents that lie closer than r in the relaxed part, or with `pairs` the atoms themselves. For F, r grows with the size of the atoms.
+  function closeH(sys, X, r, pairs = false) {
     const m = motion(sys, ...X.slice(3 * sys.atoms.length, 3 * sys.atoms.length + 3)),
       at = i => [X[3 * i], X[3 * i + 1], X[3 * i + 2]];
     return sys.hh
-      .map(([a, b, id]) => {
+      .map(([a, b, id, wall]) => {
         const q = rotate(at(b), m.turn[id]);
         q[2] += m.shift[id];
-        return len(add(q, at(a), -1));
+        return [len(add(q, at(a), -1)), wall.near, [a, b, id]];
       })
-      .filter(d => d < r);
+      .filter(([d, near]) => d < r * near)
+      .map(v => v[pairs ? 2 : 0]);
   }
   // Relative change of the tube's length along its axis while relaxing.
   function axialStrain(sys, X) {
@@ -1877,7 +2012,7 @@ const Model = (() => {
   // Rotation of the cross-section about the rod's own axis between the mapped and relaxed ring, in degrees.
   function roll(sys, X) {
     const c = Y => {
-      const q = sys.atoms.map((a, i) => (a.el === 'H' ? null : [Math.hypot(Y[3 * i], Y[3 * i + 1]), Y[3 * i + 2]])).filter(Boolean);
+      const q = sys.atoms.map((a, i) => (isTip(a.el) ? null : [Math.hypot(Y[3 * i], Y[3 * i + 1]), Y[3 * i + 2]])).filter(Boolean);
       const m = [0, 1].map(d => q.reduce((t, p) => t + p[d], 0) / q.length);
       return q.map(p => [p[0] - m[0], p[1] - m[1]]);
     };
@@ -1999,16 +2134,17 @@ const Model = (() => {
         dE: new Float64Array(bonds.length)
       };
     // H atoms repel each other, except two on the same atom.
-    const hs = list.map((o, v) => (c.kind[v] === 'H' ? v : -1)).filter(v => v >= 0),
+    const hs = list.map((o, v) => (isTip(c.kind[v]) ? v : -1)).filter(v => v >= 0),
       host = new Map();
     for (const [v, w] of bonds) {
-      if (c.kind[v] === 'H') host.set(v, w);
-      if (c.kind[w] === 'H') host.set(w, v);
+      if (isTip(c.kind[v])) host.set(v, w);
+      if (isTip(c.kind[w])) host.set(w, v);
     }
     c.hh = [];
     hs.forEach((v, i) => {
       for (const w of hs.slice(i + 1))
-        if ((c.free[v] || c.free[w]) && host.get(v) !== host.get(w) && len(add(list[v].p, list[w].p, -1)) < 5) c.hh.push([v, w]);
+        if ((c.free[v] || c.free[w]) && host.get(v) !== host.get(w) && len(add(list[v].p, list[w].p, -1)) < 5)
+          c.hh.push([v, w, WALLS[c.kind[v] + c.kind[w]]]);
     });
     const G = new Float64Array(n);
     c.zero = 0;
@@ -2082,12 +2218,12 @@ const Model = (() => {
       G[3 * o + 2] -= g2 + h2;
     }
     if (c.rival) E += pressed(c, X, G);
-    for (const [i, j] of c.hh) {
+    for (const [i, j, HH] of c.hh) {
       const x = X[3 * j] - X[3 * i],
         y = X[3 * j + 1] - X[3 * i + 1],
         z = X[3 * j + 2] - X[3 * i + 2],
         real = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-3),
-        r = Math.max(real, 0.9);
+        r = Math.max(real, HH.low);
       if (r >= HH.r) continue;
       const q = r / HH.r,
         w = 2.9e5 * Math.exp(-12.5 * q),
@@ -2215,9 +2351,9 @@ const Model = (() => {
      In the ten cases checked those are among the most firmly held. Radicals, with an open bond in place of the H, stay in. With dimers they all stay in, since the strained bond of a dimer gives way more easily. */
   function looseEnds(sys, i) {
     const at = (sys.around ||= links(sys))[i],
-      heavy = at.filter(([j]) => sys.atoms[j].el !== 'H'),
+      heavy = at.filter(([j]) => !isTip(sys.atoms[j].el)),
       el = sys.atoms[i].el;
-    return el === 'H' || heavy.length > 3 || !heavy.length || (el === 'C' && heavy.length === 3 && at.length > 3 && !sys.dimers)
+    return isTip(el) || heavy.length > 3 || !heavy.length || (el === 'C' && heavy.length === 3 && at.length > 3 && !sys.dimers)
       ? null
       : heavy;
   }
@@ -2237,7 +2373,7 @@ const Model = (() => {
       top = 0;
     for (const [v, w] of c.bonds) {
       const o = v === me ? w : w === me ? v : -1;
-      if (o >= 0) (c.kind[o] === 'H' ? own : near).push(o);
+      if (o >= 0) (isTip(c.kind[o]) ? own : near).push(o);
     }
     const away = [0, 1, 2].map(
         d => -near.reduce((t, o) => t + (Y[3 * o + d] - Y[3 * me + d]) / Math.hypot(...[0, 1, 2].map(e => Y[3 * o + e] - Y[3 * me + e])), 0)
@@ -2317,6 +2453,13 @@ const Model = (() => {
     layer,
     tall,
     inFirst,
+    given,
+    isTip,
+    WALLS,
+    TOUCH,
+    TIGHT,
+    BENT,
+    tilted,
     home,
     around,
     turnAt,

@@ -28,7 +28,7 @@ function fileText(kind, name = 'relaxed') {
       name === 'straight' || bed
         ? ''
         : sys.vec
-          ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + names.H + ', ' + names.N + ' and ' + names.O + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} crystal slices around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
+          ? `Cut from an endless tube, ${scenes.relaxed.capped ? 'cut ends closed with ' + filler('H') + ', ' + filler('N') + ' and ' + filler('O') + ', not relaxed' : 'open bonds at both ends'}${partner?.best ? (partner.kind === 'worm' ? `. With a wheel of ${partner.ratio ? Math.round(Math.abs(sys.h) / partner.ratio) : 0} teeth, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies` : partner.mate ? `. With a nut of ${partner.mate.sys.N} crystal slices around it, placed as rigid bodies` : `. Two gears, axes ${partner.best.D.toFixed(2)} A apart, placed as rigid bodies`) : ''}`
           : '';
   return molText(kind, title, open, atoms, bonds);
 }
@@ -153,6 +153,7 @@ function ringsAddress() {
     // Settings that an example leaves as they are must be the usual ones.
     const usual =
       $('clash').value === $('clash').defaultValue &&
+      !addedNow() &&
       ['single', 'weak', 'trim', 'ends', 'even'].every(k => $(k).checked === $(k).defaultChecked);
     if (!usual) linked = null;
   } else if (linked.look !== Design.write(designNow())) linked = null;
@@ -178,6 +179,7 @@ const designNow = () => {
     clash: $('clash').value,
     single: $('single').checked,
     weak: $('weak').checked,
+    added: addedNow(),
     trim: $('trim').checked,
     closed: $('ends').checked,
     flat: $('even').checked,
@@ -215,8 +217,9 @@ function pick(input, use) {
 function showDesign(o) {
   $('clash').value = o.clash;
   $(o.single ? 'single' : 'singleOff').checked = true;
-  $('weak').checked = o.weak;
+  $(o.weak ? 'weak' : 'weakOff').checked = true;
   $('trim').checked = o.trim;
+  adds = { ...o.added };
   $('ends').checked = o.closed;
   $('even').checked = o.flat;
   if (o.renewed) toast('This drawing was saved with H clashes left in. They are now resolved with "All hydro-halo, dimerization".');

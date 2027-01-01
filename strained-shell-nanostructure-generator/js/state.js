@@ -20,11 +20,13 @@ $('views').innerHTML =
 $('ringSet').append($('pairRow'), ...document.querySelectorAll('.toRing')); // ring controls belong to the relaxed view
 const SOFT = 0.05; // stretch share of the bending energy below which a warning shows
 // Looks per material. The letters are the roles from model.js: in silicon C, N, O stand for Si, P, S.
-const RADIUS = { C: 0.34, H: 0.2, N: 0.36, O: 0.36, M: 0.36, Q: 0.36, V: 0.36, W: 0.36, X: 0.34, Y: 0.34 };
+const STICK = { H: 0.07, F: 0.11 }, // radius of a bond to these, all others 0.15
+  RADIUS = { C: 0.34, H: 0.2, F: 0.28, N: 0.36, O: 0.36, M: 0.36, Q: 0.36, V: 0.36, W: 0.36, X: 0.34, Y: 0.34 };
 const LOOKS = {
   C: {
     C: [120, 126, 136],
     H: [250, 250, 252],
+    F: [110, 205, 90],
     N: [48, 80, 220],
     O: [225, 40, 40],
     M: [240, 120, 0],
@@ -37,6 +39,7 @@ const LOOKS = {
   Si: {
     C: [150, 128, 105],
     H: [250, 250, 252],
+    F: [110, 205, 90],
     N: [240, 120, 0],
     O: [222, 190, 20],
     M: [48, 80, 220],
@@ -49,6 +52,7 @@ const LOOKS = {
   Ge: {
     C: [95, 140, 140],
     H: [250, 250, 252],
+    F: [110, 205, 90],
     N: [170, 100, 215],
     O: [165, 70, 35],
     M: [240, 120, 0],

@@ -61,6 +61,8 @@ function poses(name) {
   return [toWorld(about(spin), [0, 0, 0]), toWorld(Mesh.matrix(mirror, tilt, best.phi + sense * spin), [best.D, 0, best.z])];
 }
 const moved = ({ m, o }, p) => m.map((r, i) => dot(r, p) + o[i]);
+// Size in Å and depth in kcal/mol of the van der Waals force between two parts.
+const touchOf = el => (el === 'H' ? [1.4, 0.04] : el === 'F' ? [1.65, 0.06] : [VDWS[mat][el], 0.1]);
 // Atoms as rigid balls for mesh.js, in the ring frame F.
 function rigid(s, { u, e, n }) {
   const pos = new Float64Array(s.pos.length),
@@ -71,8 +73,7 @@ function rigid(s, { u, e, n }) {
     pos[3 * i] = dot(p, u);
     pos[3 * i + 1] = dot(p, e);
     pos[3 * i + 2] = dot(p, n);
-    size[i] = s.el[i] === 'H' ? 1.4 : VDWS[mat][s.el[i]];
-    deep[i] = s.el[i] === 'H' ? 0.04 : 0.1;
+    [size[i], deep[i]] = touchOf(s.el[i]);
   }
   return { pos, size, deep };
 }
@@ -484,11 +485,7 @@ function rackUp() {
     n = S.atoms.length,
     cells = M.copies(S, X, 1),
     job = Mesh.findRacks(
-      {
-        pos: X.slice(0, 3 * n),
-        size: S.atoms.map(a => (a.el === 'H' ? 1.4 : VDWS[mat][a.el])),
-        deep: S.atoms.map(a => (a.el === 'H' ? 0.04 : 0.1))
-      },
+      { pos: X.slice(0, 3 * n), size: S.atoms.map(a => touchOf(a.el)[0]), deep: S.atoms.map(a => touchOf(a.el)[1]) },
       cells.at,
       mirror
     );
