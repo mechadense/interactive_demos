@@ -3,8 +3,8 @@
    Unknown entries are ignored. A later version that adds an entry which changes the part must also write needs: its version number, in every drawing that uses this
    entry. A tool with a lower number then says that the file is newer, and does not show a wrong part. Example: a stripe with more teeth on the outside than inside.
 
-     format   "strained-ring", version 3
-     crystal  C, Si or Ge                 rod      direction along the rod: 110, 100 or 111
+     format   "strained-ring", version 4
+     crystal  C, Si, Ge or SiC (needs version 4)   rod      direction along the rod: 110, 100 or 111
      out      crystal direction that points away from the ring axis
      ring     "rod": one rod closing on itself, "sheet": stripes side by side, "steps": gear with two or more lattices
      repeats  repeats along the rod in one turn
@@ -12,12 +12,12 @@
      width, first   slices of one stripe and the number of its first slice
      surface, clash, single   how the surface is closed: rule, distance in Å below which H atoms clash, atoms with one bond kept
      weak, trim               weak O-O and N-O bonds allowed where nothing else solves a clash (else radicals stay there), N that loses a neighbour at a cut becomes O
-     added    { C, Si, Ge }: elements that close the surface of this crystal, if others than the usual ones, as { H: 'H' or 'F', N: 'P' or 'As', O: 'S' or 'Se' },
-              in C only H (needs version 3)
+     added    { C, Si, Ge }: elements that close the surface of this crystal, if others than the usual ones, as { H: 'H', 'F', 'Cl', 'Br' or 'I', N: 'P' or 'As', O: 'S' or 'Se' },
+              in C only H, and no I (needs version 3, with Cl, Br or I version 4)
      inward                   teeth point to the axis
      lost     more lattices: { in, out }, crystal slices lost per tooth going inward across each line
      lines    { in, out }: heights of the transition lines inward and outward from the first lattice, in quarters of the cell times the length of `out`
-     crystals { in, out }: C, Si or Ge for the lattice beyond each line, if they differ from the first one. Its atoms are written in the letters of its own crystal
+     crystals { in, out }: C, Si, Ge or SiC for the lattice beyond each line, if they differ from the first one. Its atoms are written in the letters of its own crystal
      behind   { lattice: atoms }: what the lines hide of each lattice's own sketch. 0 is the first lattice, 1, 2 … lie further out, -1, -2 … further in
      length   without layers: { turns, starts, slices }, added up
      layers   more than one drawing along the rod: [{ length in repeats, atoms, lines, lost, crystals, behind }], cuts: one more than layers, true where the change or end is a flat plane,
@@ -32,11 +32,12 @@
 const Design = (() => {
   const M = typeof Model === 'undefined' ? require('./model.js') : Model,
     FORMAT = 'strained-ring',
-    VERSION = 3,
+    VERSION = 4,
+    takes = (crystal, el) => el !== 'I' || crystal !== 'C', // I does not fit on diamond
     // N or P type and O or S type atoms that close the surface of a crystal, the suggested ones. In diamond all others are far too large.
     // H: H or a halogen on the open bonds of the crystal's own atoms.
     USUAL = { C: { H: 'H' }, Si: { H: 'H', N: 'P', O: 'S' }, Ge: { H: 'H', N: 'As', O: 'Se' } },
-    CHOICE = { H: ['H', 'F'], N: ['P', 'As'], O: ['S', 'Se'] },
+    CHOICE = { H: ['H', 'F', 'Cl', 'Br', 'I'], N: ['P', 'As'], O: ['S', 'Se'] },
     whole = v => Number.isInteger(v) && Math.abs(v) < 1e4,
     LENGTH = ['turns', 'starts', 'slices'],
     RINGS = ['rod', 'sheet', 'steps'];
@@ -111,6 +112,13 @@ const Design = (() => {
     second,
     rack
   }) {
+    const all = [d.lines, ...(d.tiers?.list || []).map(t => t.lines)].map(l => l && crystalsOf(l, mat)),
+      needs =
+        JSON.stringify([mat, all]).includes('"SiC"') || Object.values(added || {}).some(a => ['Cl', 'Br', 'I'].includes(a.H))
+          ? 4
+          : added
+            ? 3
+            : 0; // see the top of this file
     return {
       crystal: mat,
       rod: dir,
@@ -124,7 +132,8 @@ const Design = (() => {
       clash: +clash,
       single: !!single,
       weak: !!weak,
-      ...(added ? { added, needs: 3 } : {}),
+      ...(added ? { added } : {}),
+      ...(needs ? { needs } : {}),
       trim: !!trim,
       inward: !!inner,
       closed: !!closed,
@@ -192,7 +201,9 @@ const Design = (() => {
       added: Object.fromEntries(
         Object.entries(USUAL).map(([c, usual]) => [
           c,
-          Object.fromEntries(Object.entries(usual).map(([k, v]) => [k, CHOICE[k].includes(o.added?.[c]?.[k]) ? o.added[c][k] : v]))
+          Object.fromEntries(
+            Object.entries(usual).map(([k, v]) => [k, CHOICE[k].includes(o.added?.[c]?.[k]) && takes(c, o.added[c][k]) ? o.added[c][k] : v])
+          )
         ])
       ),
       trim: o.trim !== false,
@@ -262,6 +273,7 @@ const Design = (() => {
   return {
     USUAL,
     CHOICE,
+    takes,
     pack,
     unpack,
     readMany,

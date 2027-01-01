@@ -11,6 +11,8 @@ They need [Node.js](https://nodejs.org) and [Playwright](https://playwright.dev)
 | `node tests/sketch.js` | Number fields, separate pieces, extrusion length |
 | `node tests/lines.js` | Several lattices: transition lines, what each lattice keeps of its sketch, neutral fibers. `1` and `2` run one half each. |
 | `node tests/crystals.js` | Lattices of different crystals in one gear |
+| `node tests/carbide.js` | Cubic silicon carbide: C and Si in turns, surface atoms of each site, saving, as one of two crystals. |
+| `node tests/halogens.js` | F, Cl, Br and I in place of H: each crystal, warnings, saving. |
 | `node tests/gallery.js` | Every example has a picture in the gallery, and a click loads it. Own drawings: keep, name, delete, download all, upload |
 | `node tests/files.js` | Every example goes into the small file format and back without loss, also with changed length, ends and second part. `0 3`, `1 3` and `2 3` run one third each. |
 | `node tests/oldfiles.js` | Drawings saved with version 2 of the file format (`saved-version-2.json`) still give the same parts, and files that need a later version are refused with a message. Never change the saved drawings, only add a file for each later version. |

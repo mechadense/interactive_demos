@@ -204,8 +204,9 @@ const tornDimers = () => {
 };
 // Distance below which two H or F still clash in the relaxed part, as text.
 const tight = () => {
-  const ofF = (M.TIGHT * M.WALLS.FF.near).toFixed(1);
-  return { H: M.TIGHT, F: ofF }[filler('H')] || `${M.TIGHT} (two F ${ofF})`;
+  const all = halogens().map(([e, near]) => [e, (M.TIGHT * near).toFixed(1)]);
+  if (!all.length) return M.TIGHT;
+  return all.length === 1 && filler('H') === all[0][0] ? all[0][1] : `${M.TIGHT} (${all.map(([e, d]) => `two ${e} ${d}`).join(', ')})`;
 };
 const tightNote = () => {
   const n = M.closeH(sys, rel.X, M.TIGHT).length,
@@ -421,7 +422,7 @@ function wallShape(parts = 11) {
     all = [],
     X = rel.X;
   sys.atoms.forEach((a, i) => {
-    if (!a.p || a.role !== 'C') return;
+    if (!a.p || a.role !== a.home) return;
     const k = [a.p.own?.name, ...M.reduce(a.p).q].join();
     if (!columns.has(k)) columns.set(k, []);
     columns.get(k).push([X[3 * i + 2], Math.hypot(X[3 * i], X[3 * i + 1])]);

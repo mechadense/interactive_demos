@@ -70,13 +70,14 @@ const Model = (() => {
      Diamond: everything else from MM2.
      Silicon: Si-H and angles with H from MM2. Bond energies of Si-Si, Si-H, P-P and S-S are table averages. Si-P length and angle at P: electron diffraction of P(SiH3)3, k from tris(silyl)phosphanes. Si-S length and angle at S:
      electron diffraction of S(SiH3)2. F: in diamond from MM2, C-F energy of CH3F. Si-F and Ge-F: lengths of SiH3F and GeH3F, Si-F energy of SiH3F, k from their stretching
-     vibrations. Ge-F energy from GeF4. Angle stiffnesses at Si and Ge next to F are estimates. Estimates: energies of Si-P and Si-S, k of Si-S, all of P-S, and the angle stiffnesses at P and S. */
+     vibrations. Ge-F energy from GeF4. Cl, Br and I: all from MM2 in diamond (file mm2.prm of Tinker), except the energies (table of bond dissociation energies, methyl halides).
+     Lengths in silicon: SiH3Cl, SiH3Br and SiH3I (PMC11243611). Their energies, k (from the stretching vibrations) and everything in germanium are typical values without a checked source. Angle stiffnesses at Si and Ge next to F, Cl, Br and I are estimates. Estimates: energies of Si-P and Si-S, k of Si-S, all of P-S, and the angle stiffnesses at P and S. */
   const pairKey = (a, b) => (a < b ? a + b : b + a);
   const MATERIALS = {
     C: {
       a: 3.567,
       nu: 4e13,
-      names: { C: 'C', H: 'H', F: 'F', N: 'N', O: 'O', M: 'P', Q: 'S', V: 'As', W: 'Se', X: 'Si', Y: 'Ge' },
+      names: { C: 'C', H: 'H', F: 'F', L: 'Cl', B: 'Br', I: 'I', N: 'N', O: 'O', M: 'P', Q: 'S', V: 'As', W: 'Se', X: 'Si', Y: 'Ge' },
       size: { X: 1.17, Y: 1.22, N: 0.71, O: 0.66, M: 1.07, Q: 1.05, V: 1.19, W: 1.2 },
       bond: {
         CV: { k: 240, r: 1.96, d: 0.332 },
@@ -93,6 +94,9 @@ const Model = (() => {
         CC: { k: 473, d: 0.556 },
         CH: { k: 460, r: 1.113, d: 0.686 },
         CF: { k: 510, r: 1.392, d: 0.764 },
+        CL: { k: 323, r: 1.795, d: 0.563 },
+        BC: { k: 230, r: 1.949, d: 0.472 },
+        CI: { k: 220, r: 2.149, d: 0.385 },
         CN: { k: 510, r: 1.438, d: 0.506 },
         CO: { k: 536, r: 1.402, d: 0.594 },
         HN: { k: 610, r: 1.02, d: 0.65 },
@@ -117,6 +121,12 @@ const Model = (() => {
         HCH: [0.32, 109.4],
         CCF: [0.65, 109.5],
         FCF: [1.07, 107.1],
+        CCL: [0.56, 108.2],
+        LCL: [1.08, 111.7],
+        BCC: [0.63, 108.2],
+        BCB: [0.98, 109.7],
+        CCI: [0.49, 108.9],
+        ICI: [0.98, 109.7],
         CCN: [0.57, 109.47],
         CCO: [0.7, 107.5],
         HCN: [0.5, 108.8],
@@ -143,7 +153,7 @@ const Model = (() => {
     Si: {
       a: 5.431,
       nu: 1.6e13,
-      names: { C: 'Si', H: 'H', F: 'F', N: 'P', O: 'S', M: 'N', Q: 'O', V: 'As', W: 'Se', X: 'C', Y: 'Ge' },
+      names: { C: 'Si', H: 'H', F: 'F', L: 'Cl', B: 'Br', I: 'I', N: 'P', O: 'S', M: 'N', Q: 'O', V: 'As', W: 'Se', X: 'C', Y: 'Ge' },
       size: { X: 0.77, Y: 1.22, N: 1.07, O: 1.05, M: 0.71, Q: 0.66, V: 1.19, W: 1.2 },
       bond: {
         CV: { k: 170, r: 2.355, d: 0.3 },
@@ -160,6 +170,9 @@ const Model = (() => {
         CC: { k: 160, d: 0.375 },
         CH: { k: 272, r: 1.489, d: 0.536 },
         CF: { k: 530, r: 1.59, d: 1.056 },
+        CL: { k: 296, r: 2.046, d: 0.757 },
+        BC: { k: 244, r: 2.207, d: 0.62 },
+        CI: { k: 193, r: 2.433, d: 0.5 },
         CN: { k: 195, r: 2.248, d: 0.36 },
         CO: { k: 220, r: 2.142, d: 0.487 },
         HN: { k: 333, r: 1.437, d: 0.53 },
@@ -184,6 +197,12 @@ const Model = (() => {
         HCH: [0.32, 109.4],
         CCF: [0.5, 109.5],
         FCF: [0.85, 107.1],
+        CCL: [0.5, 109.5],
+        LCL: [0.85, 109.5],
+        BCC: [0.5, 109.5],
+        BCB: [0.85, 109.5],
+        CCI: [0.5, 109.5],
+        ICI: [0.85, 109.5],
         CNC: [0.45, 96.45],
         COC: [0.5, 98.4],
         CNH: [0.4, 95],
@@ -200,7 +219,7 @@ const Model = (() => {
     Ge: {
       a: 5.658,
       nu: 9e12,
-      names: { C: 'Ge', H: 'H', F: 'F', N: 'As', O: 'Se', M: 'P', Q: 'S', V: 'N', W: 'O', X: 'C', Y: 'Si' },
+      names: { C: 'Ge', H: 'H', F: 'F', L: 'Cl', B: 'Br', I: 'I', N: 'As', O: 'Se', M: 'P', Q: 'S', V: 'N', W: 'O', X: 'C', Y: 'Si' },
       size: { X: 0.77, Y: 1.17, N: 1.19, O: 1.2, M: 1.07, Q: 1.05, V: 0.71, W: 0.66 },
       bond: {
         CV: { k: 330, r: 1.836, d: 0.38 },
@@ -217,6 +236,9 @@ const Model = (() => {
         CC: { k: 121, d: 0.312 },
         CH: { k: 260, r: 1.52, d: 0.478 },
         CF: { k: 425, r: 1.731, d: 0.78 },
+        CL: { k: 254, r: 2.15, d: 0.58 },
+        BC: { k: 217, r: 2.3, d: 0.46 },
+        CI: { k: 175, r: 2.508, d: 0.35 },
         CN: { k: 150, r: 2.44, d: 0.332 },
         CO: { k: 170, r: 2.35, d: 0.4 },
         HN: { k: 285, r: 1.52, d: 0.49 },
@@ -241,6 +263,12 @@ const Model = (() => {
         HCH: [0.32, 109.4],
         CCF: [0.45, 109.5],
         FCF: [0.8, 107.1],
+        CCL: [0.45, 109.5],
+        LCL: [0.8, 109.5],
+        BCC: [0.45, 109.5],
+        BCB: [0.8, 109.5],
+        CCI: [0.45, 109.5],
+        ICI: [0.8, 109.5],
         CNC: [0.4, 95],
         COC: [0.45, 94.6],
         CNH: [0.35, 93],
@@ -256,11 +284,32 @@ const Model = (() => {
   };
   // Roles: C is the host atom. N, M and V take up to three bonds, O, Q and W two. N and O are the first choice of every crystal.
   // X and Y are the other two of C, Si and Ge. They keep all four bonds.
+  /* Cubic silicon carbide uses the letters and bonds of diamond, with Si as the own atom on every second site: no Si has an Si neighbour. Stiffness of Si-C and of the angles: fitted like the others,
+     to C11 403.5 and C12 142.8 GPa (calculated, arXiv 2110.11888, because measured values of 3C-SiC scatter widely). Bond energy from the cohesive energy. Attempt rate: LO phonon, 972 per cm. */
+  MATERIALS.SiC = {
+    ...MATERIALS.C,
+    a: 4.3596,
+    nu: 2.9e13,
+    pair: 'X',
+    host: 'CX',
+    bond: {
+      ...Object.fromEntries(Object.entries(MATERIALS.C.bond).map(([k, b]) => [k, { ...b }])),
+      CX: { k: 300, d: 0.508 },
+      CC: { k: 473, r: 1.5446, d: 0.556 }
+    },
+    angle: { ...MATERIALS.C.angle, CXC: [0.677, 109.471], XCX: [0.677, 109.471] }
+  };
   const twoBonds = el => 'OQW'.includes(el),
     AT_CUT = { N: 'O', M: 'Q', V: 'W' },
     guest = el => el === 'X' || el === 'Y',
     // Atoms that close an open bond. r, e: distance in Å and depth in kcal/mol of the MM2 formula for their repulsion, size: Bondi radius in Å. See WALLS.
-    TIP = { H: { r: 1.5, e: 0.047, size: 1.2 }, F: { r: 1.65, e: 0.078, size: 1.47 } },
+    TIP = {
+      H: { r: 1.5, e: 0.047, size: 1.2 },
+      F: { r: 1.65, e: 0.078, size: 1.47 },
+      L: { r: 2.03, e: 0.24, size: 1.75 },
+      B: { r: 2.18, e: 0.32, size: 1.85 },
+      I: { r: 2.32, e: 0.424, size: 1.98 }
+    },
     isTip = el => el in TIP,
     patchy = el => el !== 'C' && !isTip(el) && !guest(el);
   // The letter that stands for a real element in a material, and a pair or triple of letters of one material written in those of another.
@@ -268,7 +317,8 @@ const Model = (() => {
     inTermsOf = (from, to, letters) => letters.map(l => (isTip(l) ? l : letterIn(to, from.names[l])));
   for (const m of Object.values(MATERIALS)) {
     m.letter = name => letterIn(m, name);
-    m.bond.CC.r = (m.a * Math.sqrt(3)) / 4;
+    m.host ||= 'CC'; // the bonds of the crystal itself
+    m.bond[m.host].r = (m.a * Math.sqrt(3)) / 4;
   }
   // A bond that is missing in one table may be known in that of another crystal.
   const known = Object.values(MATERIALS).map(m => [m, { ...m.bond }]);
@@ -305,7 +355,17 @@ const Model = (() => {
   };
   // Angle terms. Around C, Si and Ge next to or in place of each other, the stiffness is that of the central atom's own crystal and the ideal angle tetrahedral.
   const STIFF = { C: 1.354, Si: 0.511, Ge: 0.465 },
-    angleOf = (a, c, b) => {
+    // carbide: silicon carbide is one of the crystals in the part. Its angles at C between two Si, and at Si between two C, are softer than in diamond.
+    angleOf = (a, c, b, carbide) => {
+      if (
+        carbide &&
+        a === b &&
+        [a, c]
+          .map(e => MAT.names[e])
+          .sort()
+          .join('') === 'CSi'
+      )
+        return MATERIALS.SiC.angle.CXC;
       const p = ANGLE[a < b ? a + c + b : b + c + a];
       if (p) return p;
       // A patch atom or a guest among atoms of its own kind: as in that crystal.
@@ -437,11 +497,23 @@ const Model = (() => {
   const inFirst = (el, s) => (s && s.mat !== MAT.names.C ? inTermsOf(MATERIALS[s.mat], MAT, [el])[0] : el);
   /* The atom that closes a clash or a gap in lattice s, in the letters of its crystal: N for three bonds, O for two, or what was chosen for this crystal instead.
      added: { Si: { N: 'As', O: 'Se' } }, by crystal. */
-  const given = (added, el, s) => {
+  const given = (added, el, s, home = 'C') => {
     const m = s ? MATERIALS[s.mat] : MAT,
-      name = added?.[m.names.C]?.[el];
-    return (name && letterIn(m, name)) || el;
+      site = MATERIALS[m.names[home]], // in silicon carbide, C sites take what diamond takes, and Si sites what silicon takes
+      name = added?.[m.names[home]]?.[el] || site.names[el];
+    return letterIn(m, name) || el;
   };
+  // The own atom of lattice s at site p, in the letters of its crystal. Only silicon carbide has two kinds: the sites of one kind have even coordinates, those of the other odd ones.
+  const homeAt = (p, s) => {
+    const { pair } = s ? MATERIALS[s.mat] : MAT;
+    return pair && p[0] & 1 ? pair : 'C';
+  };
+  /* What a drawn letter stands for at site p of lattice s, and back. C is the own atom of the site. In silicon carbide N and O are P and S on the Si sites, because N and O are far too small there. */
+  const inPlace = (el, p, s) => {
+      const home = homeAt(p, s);
+      return el === 'C' ? home : home !== 'C' && 'NO'.includes(el) ? given(null, el, s, home) : el;
+    },
+    asDrawnAt = (el, p, s) => ['C', 'N', 'O'].find(k => inPlace(k, p, s) === el) || el;
   // Atoms of a part with layers know their lattice, because every layer has its own lines. p.vec: the stripe of that layer.
   const layer = (p, vec) => {
     if (p.own !== undefined) return p.own;
@@ -676,7 +748,11 @@ const Model = (() => {
         if (!s) return local(p);
         return { ...local(add(p, add(vec, s.vec, -1), slice(p, s) / (s.w - s.lost))), x: tall(p, s) * U };
       };
-    const atoms = rod.map(p => ({ el: 'C', own: inFirst('C', layer(p, vec)), p, ...set(p) })); // own: the crystal's own atom there
+    const atoms = rod.map(p => {
+      const s = layer(p, vec),
+        home = homeAt(p, s);
+      return { el: home, home, own: inFirst(home, s), p, ...set(p) };
+    }); // home: the crystal's own atom there, in the letters of its lattice, own: in those of the first one
     const cx = atoms.reduce((t, a) => t + a.x, 0) / atoms.length,
       cy = atoms.reduce((t, a) => t + a.y, 0) / atoms.length;
     for (const a of atoms) {
@@ -784,8 +860,10 @@ const Model = (() => {
         partners[b.j].push(b.i);
       }
       atoms.forEach((a, i) => {
+        const s = layer(a.p, vec);
         let el = o.elements(a.p);
         if (!el || el === 'C') return;
+        el = inPlace(el, a.p, s);
         // An N that lost its third neighbour at a cut would get an H that sticks out, often between the teeth. O of the same row of the periodic table needs none.
         if (
           o.trim !== false &&
@@ -830,7 +908,14 @@ const Model = (() => {
         const { q, i } = list[0],
           own = layer(rod[i], vec);
         if (two) q.own = own;
-        const a = { el: o.skeleton ? 'C' : given(o.added, list.length === 2 ? 'O' : 'N', own), own: inFirst('C', own), p: q, ...set(q) };
+        const home = homeAt(q, own),
+          a = {
+            el: o.skeleton ? home : given(o.added, list.length === 2 ? 'O' : 'N', own, home),
+            home,
+            own: inFirst(home, own),
+            p: q,
+            ...set(q)
+          };
         a.x -= cx;
         a.y -= cy;
         if (two && meets(i, mapPoint(sys, a, 1), 2.4, -1)) {
@@ -851,7 +936,7 @@ const Model = (() => {
       const c = mapPoint(sys, atoms[w.i], 1),
         t = mapPoint(sys, site, 1);
       const own = layer(rod[w.i], vec),
-        el = patchy(atoms[w.i].el) ? 'H' : given(o.added, 'H', own); // N and its kind always take H
+        el = patchy(atoms[w.i].el) ? 'H' : given(o.added, 'H', own, atoms[w.i].home); // N and its kind always take H
       return { i: w.i, el, pos: add(c, unit(add(t, c, -1)), BOND[pairKey(inFirst(atoms[w.i].el, own), el)].r), site: w };
     });
     if (o.patch === 'fill' || o.patch === 'dimer') hs = bridge(sys, hs, o.clash, o.patch === 'dimer', o.apart, o.added);
@@ -860,7 +945,7 @@ const Model = (() => {
     for (const [m, n, id] of closePairs(
       sys,
       hs.map(a => a.pos),
-      o.clash * WALLS.FF.near
+      o.clash * widest(hs)
     ))
       if (gapOf(sys, hs, m, n, id) >= o.clash) continue;
       else if (hs[m].i !== hs[n].i || id !== HERE) pairs.push([hs[m].i, hs[n].i, m, n, id]);
@@ -905,7 +990,7 @@ const Model = (() => {
             for (const p of rest)
               for (const i of new Set(p.slice(0, 2)))
                 if (
-                  atoms[i].el === 'C' &&
+                  atoms[i].el === atoms[i].home &&
                   beside[i].length > 1 &&
                   close(i).length <= most &&
                   (chain || close(i).every(j => !close(j).length))
@@ -934,7 +1019,7 @@ const Model = (() => {
         rest = rest.filter(p => !p.slice(0, 2).some(j => both.includes(j)));
       }
     if (o.patch === 'swap') joinUp(sys, hs, pairs, swap, beside, o.apart);
-    for (const i of swap) atoms[i].el = given(o.added, hs.filter(h => h.i === i).length > 1 ? 'O' : 'N', layer(rod[i], vec));
+    for (const i of swap) atoms[i].el = given(o.added, hs.filter(h => h.i === i).length > 1 ? 'O' : 'N', layer(rod[i], vec), atoms[i].home);
     sys.swapped = swap.size;
     const added = i => swap.has(i) || (i >= rod.length && patchy(atoms[i].el));
     sys.weak = bonds.filter(b => (added(b.i) && patchy(atoms[b.j].el)) || (added(b.j) && patchy(atoms[b.i].el))).length;
@@ -970,7 +1055,7 @@ const Model = (() => {
         )
           continue;
         const far = len(add(place(sys, mapPoint(sys, atoms[b], 1), id), mapPoint(sys, atoms[a], 1), -1));
-        if (far > 1.45 * BOND[pairKey('C', 'C')].r || atoms[a].p?.vec !== atoms[b].p?.vec) continue;
+        if (far > 1.45 * BOND[MAT.host].r || atoms[a].p?.vec !== atoms[b].p?.vec) continue;
         const more = new Set();
         let fits = true;
         for (const [c, d, x, y] of pairs) {
@@ -978,7 +1063,7 @@ const Model = (() => {
           if (own[0] === own[1] || [x, y].some(h => h === m || h === n || hs[h].gone)) continue;
           const q = own[0] ? d : c;
           if (swap.has(q)) continue;
-          if (atoms[q].el !== 'C' || joined.has(q) || beside[q].length < 2) fits = false;
+          if (atoms[q].el !== atoms[q].home || joined.has(q) || beside[q].length < 2) fits = false;
           more.add(q);
         }
         const all = [a, b, ...more],
@@ -1024,6 +1109,8 @@ const Model = (() => {
   }
   /* Two H can clash although they point at two different empty sites. These sites are neighbours, and the clash lies between them. One O there, bonded to both parents, takes the place
      of both H. Three H that all clash with each other get one N. H are paired until no two clashing H are left without a bridge. dimer: no atom is added, two parents that share an empty site bond to each other instead. Each parent gets one such bond at most: it pulls the two away from their other neighbours, so every second clash is enough. Pairs in `apart` get an O or N instead. Returns the H that stay. */
+  // How far to look for clashes. Never less than for two F, so that parts with H come out as in earlier versions: the order of the pairs depends on it.
+  const widest = hs => hs.reduce((t, h) => Math.max(t, WALLS[h.el + h.el].near), WALLS.FF.near);
   // Distance of two H or F, measured in H: larger atoms count as closer.
   const gapOf = (sys, hs, m, n, id) => len(add(place(sys, hs[n].pos, id), hs[m].pos, -1)) / WALLS[hs[m].el + hs[n].el].near;
   function bridge(sys, hs, reach, dimer, apart, added) {
@@ -1038,7 +1125,7 @@ const Model = (() => {
     for (const [m, n, id] of closePairs(
       sys,
       hs.map(h => h.pos),
-      reach * WALLS.FF.near
+      reach * widest(hs)
     )) {
       if (gapOf(sys, hs, m, n, id) >= reach) continue;
       // Not for one H and its own copy, two H of one atom, or parents that are bonded to each other.
@@ -1081,7 +1168,8 @@ const Model = (() => {
           t = turn + 2 * Math.PI * Math.round((side - turn) / (2 * Math.PI));
         const j =
           atoms.push({
-            el: given(added, list.length === 2 ? 'O' : 'N', layer(q, sys.lattices)),
+            el: given(added, list.length === 2 ? 'O' : 'N', layer(q, sys.lattices), homeAt(q, layer(q, sys.lattices))),
+            home: homeAt(q, layer(q, sys.lattices)),
             own: atoms[hs[list[0][0]].i].own,
             p: q,
             x: Math.hypot(x, y) - sys.R0 - sys.dR,
@@ -1216,7 +1304,10 @@ const Model = (() => {
         best = new Map([...what].map(([k, v]) => [k, v.el]));
       }
       if (!s?.clashing || o.patch !== 'swap') break;
-      const asDrawn = a => [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(what.get(keyOf(a.p))?.el);
+      const asDrawn = a => {
+        const { el } = what.get(keyOf(a.p)) || {};
+        return !!el && [a.role, Object.keys(AT_CUT).find(k => AT_CUT[k] === a.role)].includes(inPlace(el, a.p, layer(a.p, s.lattices)));
+      };
       const block = new Set();
       for (const b of s.bonds)
         for (const [i, j] of [
@@ -1472,7 +1563,7 @@ const Model = (() => {
     // Up to here every lattice used the letters of its own crystal. role keeps them.
     for (const a of atoms) {
       a.role = a.el;
-      if (a.own && a.own !== 'C') a.el = inFirst(a.el, layer(a.p, sys.lattices));
+      if (a.own && sys.lattices) a.el = inFirst(a.el, layer(a.p, sys.lattices));
     }
     for (const b of bonds) {
       b.par = BOND[pairKey(atoms[b.i].el, atoms[b.j].el)];
@@ -1481,10 +1572,12 @@ const Model = (() => {
     }
     sys.chain = chains(atoms, at, sys.facing);
     sys.angles = [];
+    sys.carbide = MAT === MATERIALS.SiC;
+    for (let s = sys.lattices?.second; s; s = s.next) sys.carbide ||= s.mat === 'SiC';
     at.forEach((l, c) => {
       for (let m = 0; m < l.length; m++)
         for (let n = m + 1; n < l.length; n++) {
-          const p = angleOf(atoms[l[m][0]].el, atoms[c].el, atoms[l[n][0]].el);
+          const p = angleOf(atoms[l[m][0]].el, atoms[c].el, atoms[l[n][0]].el, sys.carbide);
           sys.angles.push({ c, a: l[m], b: l[n], k: p[0] * AJ, t0: p[1] * DEG });
         }
     });
@@ -2113,7 +2206,7 @@ const Model = (() => {
       if (l)
         for (let i = 0; i < l.length; i++)
           for (let j = i + 1; j < l.length; j++) {
-            const p = angleOf(sys.atoms[list[l[i][0]].i].el, sys.atoms[o.i].el, sys.atoms[list[l[j][0]].i].el);
+            const p = angleOf(sys.atoms[list[l[i][0]].i].el, sys.atoms[o.i].el, sys.atoms[list[l[j][0]].i].el, sys.carbide);
             angles.push([v, l[i][0], l[j][0], l[i][1], l[j][1], p[0] * AJ, p[1] * DEG]);
           }
     });
@@ -2353,7 +2446,10 @@ const Model = (() => {
     const at = (sys.around ||= links(sys))[i],
       heavy = at.filter(([j]) => !isTip(sys.atoms[j].el)),
       el = sys.atoms[i].el;
-    return isTip(el) || heavy.length > 3 || !heavy.length || (el === 'C' && heavy.length === 3 && at.length > 3 && !sys.dimers)
+    return isTip(el) ||
+      heavy.length > 3 ||
+      !heavy.length ||
+      ((el === 'C' || (MAT.pair && el === sys.atoms[i].own)) && heavy.length === 3 && at.length > 3 && !sys.dimers)
       ? null
       : heavy;
   }
@@ -2454,9 +2550,13 @@ const Model = (() => {
     tall,
     inFirst,
     given,
+    homeAt,
+    inPlace,
+    asDrawnAt,
     isTip,
     WALLS,
     TOUCH,
+    TIP,
     TIGHT,
     BENT,
     tilted,

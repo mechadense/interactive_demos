@@ -111,7 +111,7 @@ for (const [n] of NAMES)
     $(n),
     $(n + 'GL'),
     () => paint(n),
-    () => `${n}-${names.C}-${dir}`
+    () => `${n}-${mat}-${dir}`
   );
 async function saveText(filename, data, known = false) {
   if (window.claude?.use) {
@@ -138,10 +138,10 @@ for (const box of [$('export'), $('exportFlat'), ...document.querySelectorAll('.
       bed = box.id === 'exportFlat',
       data = new Blob([fileText(kind, from || (bed ? 'flat' : 'relaxed'))], { type: 'text/plain' }),
       filename = from
-        ? `${from}-not-relaxed-${names.C}-${dir}.${kind}`
+        ? `${from}-not-relaxed-${mat}-${dir}.${kind}`
         : bed
-          ? `straight-${names.C}-${dir}${rack?.best ? '-pair' : ''}.${kind}`
-          : `ring-${names.C}-${dir}-${sys.N}x${sys.h ? Math.abs(sys.h) : 0}${partner?.mate ? '-' + partner.kind : partner?.best ? '-pair' : ''}.${kind}`;
+          ? `straight-${mat}-${dir}${rack?.best ? '-pair' : ''}.${kind}`
+          : `ring-${mat}-${dir}-${sys.N}x${sys.h ? Math.abs(sys.h) : 0}${partner?.mate ? '-' + partner.kind : partner?.best ? '-pair' : ''}.${kind}`;
     saveText(filename, data);
   });
 /* The address of the page names the open example, so that it can be copied: #110-gear, or #110-gear-Si with another crystal than diamond.

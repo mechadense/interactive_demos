@@ -2,7 +2,7 @@
 
 [![Gears, racks, a pump, a screw in its nut, a worm drive and bearings made of atoms](overview.webp)](https://mechadense.github.io/interactive_demos/strained-shell-nanostructure-generator/)
 
-Bend thin rods of diamond, silicon or germanium into rings, threads and gears, see where the strain sits, and mesh them as moving pairs.
+Bend thin rods of diamond, silicon, germanium or silicon carbide into rings, threads and gears, see where the strain sits, and mesh them as moving pairs.
 
 **[Open the demo](https://mechadense.github.io/interactive_demos/strained-shell-nanostructure-generator/)**
 
